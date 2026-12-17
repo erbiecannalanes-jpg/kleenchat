@@ -28,10 +28,12 @@ def ensure_room(room_id: str) -> dict:
                     "text": "Room ready. Share this link to bring participants in under their chosen aliases.",
                     "extraHtml": None,
                     "flagged": False,
+                },
             ],
             "audit_log": [f"{now_ts} {clean_id} INITIALIZED"],
             "connections": [],
             "presence": {},
+        }
     return ROOMS[clean_id]
 
 
