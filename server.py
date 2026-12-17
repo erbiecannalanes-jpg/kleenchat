@@ -28,12 +28,10 @@ def ensure_room(room_id: str) -> dict:
                     "text": "Room ready. Share this link to bring participants in under their chosen aliases.",
                     "extraHtml": None,
                     "flagged": False,
-                }
             ],
             "audit_log": [f"{now_ts} {clean_id} INITIALIZED"],
             "connections": [],
             "presence": {},
-        }
     return ROOMS[clean_id]
 
 
@@ -89,7 +87,6 @@ def get_state(room_id: str):
         "members": online_members(room),
         "messages": room["messages"],
         "audit_log": room["audit_log"],
-    }
 
 
 @app.post("/api/rooms/{room_id}/join")
@@ -110,7 +107,6 @@ async def join_room(room_id: str, payload: JoinPayload):
         "text": f"{alias} signed into the room.",
         "extraHtml": None,
         "flagged": False,
-    }
     room["messages"].append(msg)
     await broadcast(room, {"type": "join", "members": online_members(room), "message": msg, "log": log_entry, "initiator": room.get("initiator"), "admin": room.get("admin")})
     return {"ok": True, "members": room["members"]}
@@ -125,11 +121,6 @@ async def wipe_room(room_id: str):
     room["members"] = []
     room["initiator"] = None
     room["admin"] = "ROOM HOST"
-        "requested_by": None,
-        "target": "ROOM PARTIES",
-        "reason": "Direct 1-on-1 release",
-        "approvals": {},
-    }
     room["messages"] = [
         {
             "sender": "SYSTEM",
@@ -137,7 +128,6 @@ async def wipe_room(room_id: str):
             "text": "[WIPED] Room keys destroyed, media purged, roster cleared, and thread wiped.",
             "extraHtml": None,
             "flagged": False,
-        }
     ]
     room["audit_log"].append(f"{ts} ROOM WIPED")
     await broadcast(
@@ -190,7 +180,6 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
                     "text": data.get("text", ""),
                     "extraHtml": data.get("extraHtml"),
                     "flagged": bool(data.get("flagged")),
-                }
                 room["messages"].append(msg)
                 new_logs = []
                 if msg["flagged"]:
@@ -210,7 +199,6 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
                     "text": f"{sender} just sent a Nudge.",
                     "extraHtml": None,
                     "flagged": False,
-                }
                 room["messages"].append(msg)
                 await broadcast(room, {"type": "nudge", "sender": sender, "message": msg})
     except WebSocketDisconnect:
