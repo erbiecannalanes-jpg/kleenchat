@@ -110,6 +110,7 @@ async def join_room(room_id: str, payload: JoinPayload):
         "text": f"{alias} signed into the room.",
         "extraHtml": None,
         "flagged": False,
+    }
     room["messages"].append(msg)
     await broadcast(room, {"type": "join", "members": online_members(room), "message": msg, "log": log_entry, "initiator": room.get("initiator"), "admin": room.get("admin")})
     return {"ok": True, "members": room["members"]}
