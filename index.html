@@ -292,7 +292,6 @@
       <div class="step-tabs">
         <button type="button" class="step-btn active" id="tab-1" onclick="show(1)">1. Intro Gate</button>
         <button type="button" class="step-btn" id="tab-2" onclick="show(2)">2. Group Chat</button>
-        <button type="button" class="step-btn" id="tab-3" onclick="show(3)">3. Side-Chat</button>
       </div>
     </div>
 
@@ -338,7 +337,7 @@
       <div class="topbar">
         <span class="room-id" id="room-badge-2">ROOM #884-ALPHA</span>
         <span class="status-white">E2EE: ON</span>
-        <span class="status-white" id="dm-lock-badge">DMS: LOCKED</span>
+        <span class="status-white" id="policy-badge" title="All communication stays in the group chat; no side chats.">GROUP-ONLY DEAL POLICY</span>
         <div style="display:flex; gap:6px;">
           <button type="button" onclick="toggleLog()" style="padding:3px 7px; font-size:11px;">AUDIT LOG</button>
           <button type="button" onclick="wipeRoom()" style="padding:3px 7px; font-size:11px; color:var(--alert);">WIPE ROOM</button>
@@ -349,11 +348,12 @@
         <aside class="roster" id="roster-panel"></aside>
 
         <div class="thread">
-          <div id="sidechat-unlocked-banner" style="display:none; margin:8px 0; padding:8px 10px; border:1px solid #1f6feb; background:#eef6ff; color:#0b3d91; font-size:12px; display:flex; align-items:center; justify-content:space-between; gap:8px;">
-          <span id="sidechat-unlocked-text">SIDE-CHAT UNLOCKED — All required parties approved.</span>
-          <button type="button" onclick="show(3)" style="padding:4px 8px; cursor:pointer;">OPEN SIDE-CHAT</button>
         </div>
-        <div class="msgs" id="msgs"></div>
+
+          <div id="group-policy-bar" style="margin:6px 0; padding:6px 10px; border:1px solid #888; font-size:11px; line-height:1.4;">
+            <strong>GROUP-ONLY DEAL POLICY:</strong> Everything stays in the group chat—there are no side chats, private DMs, or off-room direct channels.
+          </div>
+          <div class="msgs" id="msgs"></div>
 
           <div id="audit-wrap" style="display:none;">
             <div class="muted" style="font-size:11px; font-weight:bold; margin-bottom:4px;">AUDIT LOG</div>
@@ -372,30 +372,6 @@
           </div>
           <div id="chat-status" style="font-size:11px; min-height:14px;"></div>
         </div>
-      </div>
-    </section>
-
-    <!-- 3. SIDE-CHAT REQUEST -->
-    <section id="s3" class="screen">
-      <div class="topbar">
-        <span class="room-id" id="room-badge-3">ROOM #884-ALPHA</span>
-        <span class="status-white" id="sc-status-badge">MULTI-PARTY RELEASE REQUIRED</span>
-      </div>
-
-      <div class="sc-body">
-        <p>Direct 1-on-1 side-chat requires approval from all required parties:</p>
-        <ul id="sig-list"></ul>
-        <label for="approver-role" style="margin-bottom:8px;">
-          <strong>APPROVING AS ROLE:</strong>
-          <select id="approver-role">
-            <option value="[ADMIN_01]">[ADMIN_01]</option>
-            <option value="[PARTY_A]">[PARTY_A]</option>
-            <option value="[PARTY_B]">[PARTY_B]</option>
-          </select>
-        </label>
-        <button type="button" class="primary" onclick="approveSideChat()">APPROVE SIDE-CHAT</button>
-        <button type="button" class="secondary" onclick="show(2)" style="margin-left:6px;">BACK TO CHAT</button>
-        <div id="sc-msg" style="margin-top:8px; font-size:11px;"></div>
       </div>
     </section>
   </div>
@@ -445,12 +421,11 @@
         document.getElementById("err1").textContent = "Sign in on Step 1 first.";
         step = 1;
       }
-      [1, 2, 3].forEach(n => {
+      [1, 2].forEach(n => {
         document.getElementById(`s${n}`).classList.toggle("active", n === step);
         document.getElementById(`tab-${n}`).classList.toggle("active", n === step);
       });
-      if (step === 3) renderSideChat(sideChatState);
-    }
+}
 
     function renderAuditList(entries) {
       auditEntries = Array.isArray(entries) ? entries.slice() : [];
@@ -521,29 +496,7 @@
         }
       }
     }
-
-    function syncSideChatBanner(sc) {
-      const banner = document.getElementById("sidechat-unlocked-banner");
-      const textEl = document.getElementById("sidechat-unlocked-text");
-      const dmBadge = document.getElementById("dm-lock-badge");
-      const approvedKeys = (sc && sc.approvals) ? Object.keys(sc.approvals).filter(k => Boolean(sc.approvals[k])) : [];
-      const unlocked = Boolean(
-        sc &&
-        sc.unlocked === true &&
-        approvedKeys.length >= 2 &&
-        (!currentMembers.length || currentMembers.every(m => Boolean(sc.approvals[m])))
-      );
-      if (dmBadge) dmBadge.textContent = unlocked ? "DMS: UNLOCKED" : "DMS: LOCKED";
-      if (banner) {
-        banner.style.display = unlocked ? "flex" : "none";
-      }
-      if (textEl && unlocked) {
-        const who = roomInitiator ? `Initiated by ${roomInitiator} • ` : "";
-        textEl.textContent = `SIDE-CHAT UNLOCKED (${who}Direct 1-on-1 channel ready).`;
-      }
-    }
-
-    function renderRoster(members) {
+function renderRoster(members) {
       currentMembers = Array.isArray(members) ? members : [];
       const panel = document.getElementById("roster-panel");
       const peerCards = currentMembers.length
@@ -553,63 +506,9 @@
       panel.innerHTML = `
         <div class="muted" style="font-size:11px; font-weight:bold;">ONLINE (${currentMembers.length})</div>
         ${peerCards}
-        <button type="button" class="primary" onclick="show(3)">REQUEST SIDE-CHAT</button>
+        <span class="muted" style="font-size:11px;">GROUP-ONLY: NO SIDE CHATS</span>
       `;
     }
-
-    function renderSideChat(sc) {
-      if (!sc) return;
-      sideChatState = sc;
-      const approvals = sc.approvals || {};
-      const select = document.getElementById("approver-role");
-      const lockedRole = myAlias ? [myAlias] : [];
-
-      if (select) {
-        select.innerHTML = lockedRole.length
-          ? lockedRole.map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join("")
-          : `<option value="">Sign in first</option>`;
-        if (myAlias) {
-          select.value = myAlias;
-          select.disabled = false;
-        } else {
-          select.disabled = true;
-        }
-      }
-
-      const list = document.getElementById("sig-list");
-      const roles = myAlias ? [myAlias] : [];
-      if (!roles.length) {
-        list.innerHTML = `<li class="muted">No aliases in room yet.</li>`;
-      } else {
-        list.innerHTML = roles.map(r => {
-          const sig = approvals[r];
-          if (sig) {
-            return `<li><span class="ok">[X] ${escapeHtml(r)}</span> — APPROVED | SIG: ${escapeHtml(sig)}</li>`;
-          }
-          return `<li><span class="muted">[ ] ${escapeHtml(r)}</span> — PENDING</li>`;
-        }).join("");
-      }
-
-      const allApprovedKeys = Object.keys(approvals).filter(k => Boolean(approvals[k]));
-      const requiredParties = currentMembers.length >= 2 ? currentMembers : allApprovedKeys;
-      const requiredCount = Math.max(2, requiredParties.length || 2);
-      const approvedCount = allApprovedKeys.length;
-      const isTrulyUnlocked = Boolean(
-        sc.unlocked === true &&
-        approvedCount >= 2 &&
-        (!currentMembers.length || currentMembers.every(m => Boolean(approvals[m])))
-      );
-      const dmBadge = document.getElementById("dm-lock-badge");
-      const scBadge = document.getElementById("sc-status-badge");
-      if (isTrulyUnlocked) {
-        if (dmBadge) dmBadge.textContent = "DMS: UNLOCKED";
-        if (scBadge) scBadge.textContent = `SIDE-CHAT UNLOCKED (${approvedCount}/${approvedCount})`;
-      } else {
-        if (dmBadge) dmBadge.textContent = "DMS: LOCKED";
-        if (scBadge) scBadge.textContent = `APPROVALS: ${approvedCount}/${requiredCount}`;
-      }
-    }
-
 async function loadRoomState() {
       try {
         const res = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/state`);
@@ -624,8 +523,7 @@ async function loadRoomState() {
           state.messages.forEach(m => appendMessage(m));
         }
         if (Array.isArray(state.audit_log)) renderAuditList(state.audit_log);
-        if (state.sidechat) renderSideChat(state.sidechat);
-      } catch {
+} catch {
         // Ignore transient network errors while retrying
       }
     }
@@ -685,11 +583,7 @@ async function loadRoomState() {
         } else if (data.type === "nudge") {
           triggerNudgeBanner(data.sender || "PEER");
           if (data.message) appendMessage(data.message);
-          appendAuditLine(`NUDGE by ${data.sender || "PEER"}`);
-        } else if (data.type === "sidechat") {
-          if (data.sidechat) renderSideChat(data.sidechat);
-          if (Array.isArray(data.audit_log)) renderAuditList(data.audit_log);
-        } else if (data.type === "pong") {
+          appendAuditLine(`NUDGE by ${data.sender || "PEER"}`); else if (data.type === "pong") {
           // Heartbeat acknowledged
         } else if (data.type === "roster") {
           if (Array.isArray(data.members)) renderRoster(data.members);
@@ -697,8 +591,7 @@ async function loadRoomState() {
           myAlias = "";
           try { sessionStorage.removeItem(aliasStorageKey); } catch {}
           if (Array.isArray(data.members)) renderRoster(data.members);
-          if (data.sidechat) renderSideChat(data.sidechat);
-          document.getElementById("msgs").innerHTML = "";
+document.getElementById("msgs").innerHTML = "";
           if (Array.isArray(data.messages)) data.messages.forEach(m => appendMessage(m));
           if (Array.isArray(data.audit_log)) renderAuditList(data.audit_log);
         }
@@ -784,28 +677,7 @@ async function loadRoomState() {
         triggerNudgeBanner(sender);
       }
     }
-
-    async function approveSideChat() {
-      const approver = document.getElementById("approver-role").value;
-      const sig = `${(myAlias || approver).replace(/[^A-Za-z0-9_-]/g, "")}-${Date.now().toString(36).toUpperCase()}`;
-
-      try {
-        const res = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/sidechat/approve`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ approver, sig })
-        });
-        if (res.ok) {
-          const sc = await res.json();
-          renderSideChat(sc);
-          document.getElementById("sc-msg").innerHTML = `<span class="ok">Approved as ${escapeHtml(approver)} (${escapeHtml(sig)}).</span>`;
-        }
-      } catch {
-        document.getElementById("sc-msg").innerHTML = `<span class="alert">Could not record approval.</span>`;
-      }
-    }
-
-    async function wipeRoom() {
+async function wipeRoom() {
       try {
         await fetch(`/api/rooms/${encodeURIComponent(roomId)}/wipe`, { method: "POST" });
       } catch {
@@ -816,8 +688,7 @@ async function loadRoomState() {
 
     setRoomBadges();
     renderRoster([]);
-    renderSideChat(sideChatState);
-    try {
+try {
       const savedAlias = sessionStorage.getItem(aliasStorageKey);
       if (savedAlias) {
         myAlias = savedAlias;

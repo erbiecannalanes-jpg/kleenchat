@@ -31,12 +31,7 @@ def ensure_room(room_id: str) -> dict:
                 }
             ],
             "audit_log": [f"{now_ts} {clean_id} INITIALIZED"],
-            "sidechat": {
-                "requested_by": None,
-                "target": "ROOM PARTIES",
-                "reason": "Direct 1-on-1 release",
-                "approvals": {},
-                "unlocked": False,
+"unlocked": False,
             },
             "connections": [],
             "presence": {},
@@ -124,25 +119,6 @@ async def join_room(room_id: str, payload: JoinPayload):
     return {"ok": True, "members": room["members"]}
 
 
-@app.post("/api/rooms/{room_id}/sidechat/approve")
-async def approve_sidechat(room_id: str, payload: SideChatApprovePayload):
-    room = ensure_room(room_id)
-    sc = room["sidechat"]
-    approver = payload.approver.strip() or "HOST"
-    sc["approvals"][approver] = payload.sig
-    ts = time.strftime("%H:%M")
-    log_entry = f"{ts} SIDE-CHAT APPROVED BY {approver}"
-    room["audit_log"].append(log_entry)
-
-    active_members = [m for m in room["members"] if m]
-    required = active_members if active_members else [approver]
-    if all(sc["approvals"].get(k) for k in required):
-        sc["unlocked"] = True
-        unlock_log = f"{ts} SIDE-CHAT UNLOCKED ({len(required)}/{len(required)})"
-        room["audit_log"].append(unlock_log)
-
-    await broadcast(room, {"type": "sidechat", "sidechat": sc, "audit_log": room["audit_log"]})
-    return sc
 
 
 @app.post("/api/rooms/{room_id}/wipe")
