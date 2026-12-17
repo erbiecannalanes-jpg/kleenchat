@@ -17,6 +17,7 @@ def ensure_room(room_id: str) -> dict:
         ROOMS[clean_id] = {
             "room_id": clean_id,
             "admin": "ROOM HOST",
+            "initiator": None,
             "parties": "OPEN DEAL PARTIES",
             "terms": "No side deals or direct outreach without written release.",
             "members": [],
@@ -89,6 +90,7 @@ def get_state(room_id: str):
     return {
         "room_id": room["room_id"],
         "admin": room["admin"],
+        "initiator": room.get("initiator"),
         "parties": room["parties"],
         "terms": room["terms"],
         "members": online_members(room),
@@ -102,6 +104,9 @@ def get_state(room_id: str):
 async def join_room(room_id: str, payload: JoinPayload):
     room = ensure_room(room_id)
     alias = payload.alias.strip() or "Guest"
+    if not room.get("initiator"):
+        room["initiator"] = alias
+        room["admin"] = alias
     if alias not in room["members"]:
         room["members"].append(alias)
     ts = time.strftime("%H:%M")
@@ -115,7 +120,7 @@ async def join_room(room_id: str, payload: JoinPayload):
         "flagged": False,
     }
     room["messages"].append(msg)
-    await broadcast(room, {"type": "join", "members": online_members(room), "message": msg, "log": log_entry})
+    await broadcast(room, {"type": "join", "members": online_members(room), "message": msg, "log": log_entry, "initiator": room.get("initiator"), "admin": room.get("admin")})
     return {"ok": True, "members": room["members"]}
 
 
@@ -145,6 +150,8 @@ async def wipe_room(room_id: str):
     room = ensure_room(room_id)
     ts = time.strftime("%H:%M")
     room["members"] = []
+    room["initiator"] = None
+    room["admin"] = "ROOM HOST"
     room["sidechat"] = {
         "requested_by": None,
         "target": "ROOM PARTIES",
@@ -197,10 +204,13 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
             if kind == "identify":
                 alias = str(data.get("alias", "")).strip()
                 if alias:
+                    if not room.get("initiator"):
+                        room["initiator"] = alias
+                        room["admin"] = alias
                     room.setdefault("presence", {})[websocket] = alias
                     if alias not in room["members"]:
                         room["members"].append(alias)
-                    await broadcast(room, {"type": "roster", "members": online_members(room)})
+                    await broadcast(room, {"type": "roster", "members": online_members(room), "initiator": room.get("initiator"), "admin": room.get("admin")})
                 continue
 
             if kind == "message":

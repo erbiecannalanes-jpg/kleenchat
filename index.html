@@ -349,7 +349,11 @@
         <aside class="roster" id="roster-panel"></aside>
 
         <div class="thread">
-          <div class="msgs" id="msgs"></div>
+          <div id="sidechat-unlocked-banner" style="display:none; margin:8px 0; padding:8px 10px; border:1px solid #1f6feb; background:#eef6ff; color:#0b3d91; font-size:12px; display:flex; align-items:center; justify-content:space-between; gap:8px;">
+          <span id="sidechat-unlocked-text">SIDE-CHAT UNLOCKED — All required parties approved.</span>
+          <button type="button" onclick="show(3)" style="padding:4px 8px; cursor:pointer;">OPEN SIDE-CHAT</button>
+        </div>
+        <div class="msgs" id="msgs"></div>
 
           <div id="audit-wrap" style="display:none;">
             <div class="muted" style="font-size:11px; font-weight:bold; margin-bottom:4px;">AUDIT LOG</div>
@@ -406,6 +410,7 @@
     let joined = false;
     const aliasStorageKey = `kleenchat_alias_${roomId}`;
     let myAlias = "";
+    let roomInitiator = null;
     let currentMembers = [];
     let auditEntries = [];
     let sideChatState = {
@@ -496,6 +501,40 @@
       shell.classList.remove("shake");
       void shell.offsetWidth;
       shell.classList.add("shake");
+    }
+
+    
+    function updateInitiatorUI(initiator) {
+      if (initiator) roomInitiator = initiator;
+      const badge = document.getElementById("room-initiator-badge");
+      const label = roomInitiator ? `ADMIN / INITIATOR: ${roomInitiator}` : "ADMIN / INITIATOR: FIRST JOINER";
+      if (badge) {
+        badge.textContent = label;
+      } else {
+        const roomBar = document.querySelector(".room-bar, .topbar, header");
+        if (roomBar && !document.getElementById("room-initiator-badge")) {
+          const span = document.createElement("span");
+          span.id = "room-initiator-badge";
+          span.style.cssText = "margin-left:8px; font-size:11px; padding:2px 6px; border:1px solid currentColor; opacity:0.85;";
+          span.textContent = label;
+          roomBar.appendChild(span);
+        }
+      }
+    }
+
+    function syncSideChatBanner(sc) {
+      const banner = document.getElementById("sidechat-unlocked-banner");
+      const textEl = document.getElementById("sidechat-unlocked-text");
+      const dmBadge = document.getElementById("dm-lock-badge");
+      const unlocked = Boolean(sc && sc.unlocked);
+      if (dmBadge) dmBadge.textContent = unlocked ? "DMS: UNLOCKED" : "DMS: LOCKED";
+      if (banner) {
+        banner.style.display = unlocked ? "flex" : "none";
+      }
+      if (textEl && unlocked) {
+        const who = roomInitiator ? `Initiated by ${roomInitiator} • ` : "";
+        textEl.textContent = `SIDE-CHAT UNLOCKED (${who}Direct 1-on-1 channel ready).`;
+      }
     }
 
     function renderRoster(members) {
