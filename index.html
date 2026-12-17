@@ -321,7 +321,7 @@
         </div>
 
         <label for="alias"><strong>DISPLAY ALIAS:</strong></label>
-        <input id="alias" type="text" value="Vendor_North" maxlength="32" />
+        <input id="alias" type="text" value="" placeholder="Choose your display alias..." maxlength="32" />
 
         <label class="check">
           <input id="agree" type="checkbox" />
@@ -501,7 +501,7 @@
       const panel = document.getElementById("roster-panel");
       const peerCards = currentMembers.length
         ? currentMembers.map(m => `<div class="peer-card"><strong>${escapeHtml(m)}</strong> <span class="ok">&bull; ONLINE</span></div>`).join("")
-        : `<div class="peer-card muted">No peers listed yet</div>`;
+        : `<div class="peer-card muted">No aliases signed in yet. Share room link to invite.</div>`;
 
       panel.innerHTML = `
         <div class="muted" style="font-size:11px; font-weight:bold;">ONLINE (${currentMembers.length})</div>
@@ -511,34 +511,56 @@
     }
 
     function renderSideChat(sc) {
-      if (!sc || !sc.approvals) return;
+      if (!sc) return;
       sideChatState = sc;
-      const list = document.getElementById("sig-list");
-      const roles = [
-        { key: "[PARTY_B]", label: "[PARTY_B]" },
-        { key: "[PARTY_A]", label: "[PARTY_A]" },
-        { key: "[ADMIN_01]", label: "[ADMIN_01] (INITIATOR)" }
-      ];
-      list.innerHTML = roles.map(r => {
-        const sig = sc.approvals[r.key];
-        if (sig) {
-          return `<li><span class="ok">[X] ${r.label}</span> — APPROVED | SIG: ${escapeHtml(sig)}</li>`;
-        }
-        return `<li><span class="muted">[ ] ${r.label}</span> — PENDING</li>`;
-      }).join("");
+      const approvals = sc.approvals || {};
+      const select = document.getElementById("approver-role");
+      const candidates = Array.from(new Set([
+        ...currentMembers,
+        ...Object.keys(approvals),
+        ...(myAlias ? [myAlias] : ["Room Host"])
+      ])).filter(Boolean);
 
+      if (select) {
+        const prevVal = select.value;
+        select.innerHTML = candidates
+          .map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`)
+          .join("");
+        if (prevVal && candidates.includes(prevVal)) {
+          select.value = prevVal;
+        } else if (myAlias && candidates.includes(myAlias)) {
+          select.value = myAlias;
+        }
+      }
+
+      const list = document.getElementById("sig-list");
+      const roles = currentMembers.length ? currentMembers : Object.keys(approvals);
+      if (!roles.length) {
+        list.innerHTML = `<li class="muted">No aliases in room yet.</li>`;
+      } else {
+        list.innerHTML = roles.map(r => {
+          const sig = approvals[r];
+          if (sig) {
+            return `<li><span class="ok">[X] ${escapeHtml(r)}</span> — APPROVED | SIG: ${escapeHtml(sig)}</li>`;
+          }
+          return `<li><span class="muted">[ ] ${escapeHtml(r)}</span> — PENDING</li>`;
+        }).join("");
+      }
+
+      const approvedCount = roles.filter(r => Boolean(approvals[r])).length;
+      const totalCount = roles.length;
       const dmBadge = document.getElementById("dm-lock-badge");
       const scBadge = document.getElementById("sc-status-badge");
       if (sc.unlocked) {
         if (dmBadge) dmBadge.textContent = "DMS: UNLOCKED";
-        if (scBadge) scBadge.textContent = "SIDE-CHAT UNLOCKED (3/3)";
+        if (scBadge) scBadge.textContent = `SIDE-CHAT UNLOCKED (${approvedCount}/${totalCount || approvedCount})`;
       } else {
         if (dmBadge) dmBadge.textContent = "DMS: LOCKED";
-        if (scBadge) scBadge.textContent = "MULTI-PARTY RELEASE REQUIRED";
+        if (scBadge) scBadge.textContent = `APPROVALS: ${approvedCount}/${totalCount}`;
       }
     }
 
-    async function loadRoomState() {
+async function loadRoomState() {
       try {
         const res = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/state`);
         if (!res.ok) return;
@@ -611,6 +633,8 @@
           if (data.sidechat) renderSideChat(data.sidechat);
           if (Array.isArray(data.audit_log)) renderAuditList(data.audit_log);
         } else if (data.type === "wipe") {
+          if (Array.isArray(data.members)) renderRoster(data.members);
+          if (data.sidechat) renderSideChat(data.sidechat);
           document.getElementById("msgs").innerHTML = "";
           if (Array.isArray(data.messages)) data.messages.forEach(m => appendMessage(m));
           if (Array.isArray(data.audit_log)) renderAuditList(data.audit_log);

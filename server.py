@@ -13,48 +13,28 @@ ROOMS: Dict[str, dict] = {}
 def ensure_room(room_id: str) -> dict:
     clean_id = room_id.strip().upper() or "ROOM-884-ALPHA"
     if clean_id not in ROOMS:
+        now_ts = time.strftime("%H:%M")
         ROOMS[clean_id] = {
             "room_id": clean_id,
-            "admin": "[ADMIN_01]",
-            "parties": "[PARTY_A] <--> [PARTY_B]",
+            "admin": "ROOM HOST",
+            "parties": "OPEN DEAL PARTIES",
             "terms": "No side deals or direct outreach without written release.",
-            "members": ["[ADMIN_01]", "[PARTY_A]", "[PARTY_B]"],
+            "members": [],
             "messages": [
                 {
-                    "sender": "[ADMIN_01]",
-                    "ts": "14:02",
-                    "text": "Intro active. Keep all deal terms, files, and media in this room.",
+                    "sender": "SYSTEM",
+                    "ts": now_ts,
+                    "text": "Room ready. Share this link to bring participants in under their chosen aliases.",
                     "extraHtml": None,
                     "flagged": False,
-                },
-                {
-                    "sender": "[PARTY_A]",
-                    "ts": "14:04",
-                    "text": "Ready to review scope, pricing, and batch photos.",
-                    "extraHtml": None,
-                    "flagged": False,
-                },
-                {
-                    "sender": "[PARTY_B]",
-                    "ts": "14:05",
-                    "text": "What's your IG or Signal handle?",
-                    "extraHtml": None,
-                    "flagged": True,
-                },
+                }
             ],
-            "audit_log": [
-                f"14:01 {clean_id} CREATED",
-                "14:05 FLAG: HANDLE / CONTACT FISHING",
-            ],
+            "audit_log": [f"{now_ts} {clean_id} INITIALIZED"],
             "sidechat": {
-                "requested_by": "[PARTY_B]",
-                "target": "[PARTY_A] <--> [PARTY_B]",
-                "reason": "Share compliance files",
-                "approvals": {
-                    "[PARTY_B]": "9f8a..2c1b",
-                    "[PARTY_A]": None,
-                    "[ADMIN_01]": None,
-                },
+                "requested_by": None,
+                "target": "ROOM PARTIES",
+                "reason": "Direct 1-on-1 release",
+                "approvals": {},
                 "unlocked": False,
             },
             "connections": [],
@@ -132,14 +112,17 @@ async def join_room(room_id: str, payload: JoinPayload):
 async def approve_sidechat(room_id: str, payload: SideChatApprovePayload):
     room = ensure_room(room_id)
     sc = room["sidechat"]
-    sc["approvals"][payload.approver] = payload.sig
+    approver = payload.approver.strip() or "HOST"
+    sc["approvals"][approver] = payload.sig
     ts = time.strftime("%H:%M")
-    log_entry = f"{ts} SIDE-CHAT APPROVED BY {payload.approver}"
+    log_entry = f"{ts} SIDE-CHAT APPROVED BY {approver}"
     room["audit_log"].append(log_entry)
 
-    if all(sc["approvals"].get(k) for k in ["[PARTY_B]", "[PARTY_A]", "[ADMIN_01]"]):
+    active_members = [m for m in room["members"] if m]
+    required = active_members if active_members else [approver]
+    if all(sc["approvals"].get(k) for k in required):
         sc["unlocked"] = True
-        unlock_log = f"{ts} SIDE-CHAT UNLOCKED (3/3)"
+        unlock_log = f"{ts} SIDE-CHAT UNLOCKED ({len(required)}/{len(required)})"
         room["audit_log"].append(unlock_log)
 
     await broadcast(room, {"type": "sidechat", "sidechat": sc, "audit_log": room["audit_log"]})
@@ -150,22 +133,32 @@ async def approve_sidechat(room_id: str, payload: SideChatApprovePayload):
 async def wipe_room(room_id: str):
     room = ensure_room(room_id)
     ts = time.strftime("%H:%M")
+    room["members"] = []
+    room["sidechat"] = {
+        "requested_by": None,
+        "target": "ROOM PARTIES",
+        "reason": "Direct 1-on-1 release",
+        "approvals": {},
+        "unlocked": False,
+    }
     room["messages"] = [
         {
             "sender": "SYSTEM",
             "ts": ts,
-            "text": "[WIPED] Room keys destroyed, media purged, and thread cleared.",
+            "text": "[WIPED] Room keys destroyed, media purged, roster cleared, and thread wiped.",
             "extraHtml": None,
             "flagged": False,
         }
     ]
-    room["audit_log"].append(f"{ts} ROOM WIPED BY ADMIN")
+    room["audit_log"].append(f"{ts} ROOM WIPED")
     await broadcast(
         room,
         {
             "type": "wipe",
+            "members": room["members"],
             "messages": room["messages"],
             "audit_log": room["audit_log"],
+            "sidechat": room["sidechat"],
         },
     )
     return {"ok": True}
