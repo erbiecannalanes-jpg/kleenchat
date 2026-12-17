@@ -403,6 +403,7 @@
 
     let ws = null;
     let joined = false;
+    const aliasStorageKey = `kleenchat_alias_${roomId}`;
     let myAlias = "";
     let currentMembers = [];
     let auditEntries = [];
@@ -633,6 +634,8 @@ async function loadRoomState() {
           if (data.sidechat) renderSideChat(data.sidechat);
           if (Array.isArray(data.audit_log)) renderAuditList(data.audit_log);
         } else if (data.type === "wipe") {
+          myAlias = "";
+          try { sessionStorage.removeItem(aliasStorageKey); } catch {}
           if (Array.isArray(data.members)) renderRoster(data.members);
           if (data.sidechat) renderSideChat(data.sidechat);
           document.getElementById("msgs").innerHTML = "";
@@ -659,6 +662,7 @@ async function loadRoomState() {
 
       errEl.textContent = "";
       myAlias = alias;
+      try { sessionStorage.setItem(aliasStorageKey, alias); } catch {}
       joined = true;
 
       try {
@@ -752,6 +756,17 @@ async function loadRoomState() {
     setRoomBadges();
     renderRoster([]);
     renderSideChat(sideChatState);
+    try {
+      const savedAlias = sessionStorage.getItem(aliasStorageKey);
+      if (savedAlias) {
+        myAlias = savedAlias;
+        const input = document.getElementById("alias-input");
+        const terms = document.getElementById("accept-terms");
+        if (input) input.value = savedAlias;
+        if (terms) terms.checked = true;
+        if (typeof showStep === "function") showStep(2);
+      }
+    } catch {}
     loadRoomState();
     connectSocket();
   </script>
