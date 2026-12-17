@@ -526,7 +526,13 @@
       const banner = document.getElementById("sidechat-unlocked-banner");
       const textEl = document.getElementById("sidechat-unlocked-text");
       const dmBadge = document.getElementById("dm-lock-badge");
-      const unlocked = Boolean(sc && sc.unlocked);
+      const approvedKeys = (sc && sc.approvals) ? Object.keys(sc.approvals).filter(k => Boolean(sc.approvals[k])) : [];
+      const unlocked = Boolean(
+        sc &&
+        sc.unlocked === true &&
+        approvedKeys.length >= 2 &&
+        (!currentMembers.length || currentMembers.every(m => Boolean(sc.approvals[m])))
+      );
       if (dmBadge) dmBadge.textContent = unlocked ? "DMS: UNLOCKED" : "DMS: LOCKED";
       if (banner) {
         banner.style.display = unlocked ? "flex" : "none";
@@ -556,26 +562,22 @@
       sideChatState = sc;
       const approvals = sc.approvals || {};
       const select = document.getElementById("approver-role");
-      const candidates = Array.from(new Set([
-        ...currentMembers,
-        ...Object.keys(approvals),
-        ...(myAlias ? [myAlias] : ["Room Host"])
-      ])).filter(Boolean);
+      const lockedRole = myAlias ? [myAlias] : [];
 
       if (select) {
-        const prevVal = select.value;
-        select.innerHTML = candidates
-          .map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`)
-          .join("");
-        if (prevVal && candidates.includes(prevVal)) {
-          select.value = prevVal;
-        } else if (myAlias && candidates.includes(myAlias)) {
+        select.innerHTML = lockedRole.length
+          ? lockedRole.map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join("")
+          : `<option value="">Sign in first</option>`;
+        if (myAlias) {
           select.value = myAlias;
+          select.disabled = false;
+        } else {
+          select.disabled = true;
         }
       }
 
       const list = document.getElementById("sig-list");
-      const roles = currentMembers.length ? currentMembers : Object.keys(approvals);
+      const roles = myAlias ? [myAlias] : [];
       if (!roles.length) {
         list.innerHTML = `<li class="muted">No aliases in room yet.</li>`;
       } else {
@@ -588,16 +590,23 @@
         }).join("");
       }
 
-      const approvedCount = roles.filter(r => Boolean(approvals[r])).length;
-      const totalCount = roles.length;
+      const allApprovedKeys = Object.keys(approvals).filter(k => Boolean(approvals[k]));
+      const requiredParties = currentMembers.length >= 2 ? currentMembers : allApprovedKeys;
+      const requiredCount = Math.max(2, requiredParties.length || 2);
+      const approvedCount = allApprovedKeys.length;
+      const isTrulyUnlocked = Boolean(
+        sc.unlocked === true &&
+        approvedCount >= 2 &&
+        (!currentMembers.length || currentMembers.every(m => Boolean(approvals[m])))
+      );
       const dmBadge = document.getElementById("dm-lock-badge");
       const scBadge = document.getElementById("sc-status-badge");
-      if (sc.unlocked) {
+      if (isTrulyUnlocked) {
         if (dmBadge) dmBadge.textContent = "DMS: UNLOCKED";
-        if (scBadge) scBadge.textContent = `SIDE-CHAT UNLOCKED (${approvedCount}/${totalCount || approvedCount})`;
+        if (scBadge) scBadge.textContent = `SIDE-CHAT UNLOCKED (${approvedCount}/${approvedCount})`;
       } else {
         if (dmBadge) dmBadge.textContent = "DMS: LOCKED";
-        if (scBadge) scBadge.textContent = `APPROVALS: ${approvedCount}/${totalCount}`;
+        if (scBadge) scBadge.textContent = `APPROVALS: ${approvedCount}/${requiredCount}`;
       }
     }
 
