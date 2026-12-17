@@ -136,7 +136,7 @@
     .note ul { margin: 0; padding-left: 18px; }
     .note li { margin: 4px 0; line-height: 1.4; }
 
-    input[type="text"] {
+    input[type="text"], select {
       width: 100%;
       max-width: 320px;
       padding: 6px 8px;
@@ -145,6 +145,7 @@
       font-size: 13px;
       margin-top: 4px;
       display: block;
+      background: #fff;
     }
 
     .check {
@@ -306,9 +307,9 @@
       <div class="gate-body">
         <div class="meta-box">
           <div class="row"><strong>FORMAL INTRODUCTION</strong></div>
-          <div class="row"><span class="muted">ADMIN:</span> [ADMIN_01]</div>
-          <div class="row"><span class="muted">PARTIES:</span> [PARTY_A] &lt;--&gt; [PARTY_B]</div>
-          <div class="row"><span class="muted">TERMS:</span> No side deals or direct outreach without written release.</div>
+          <div class="row"><span class="muted">ADMIN:</span> <span id="meta-admin">[ADMIN_01]</span></div>
+          <div class="row"><span class="muted">PARTIES:</span> <span id="meta-parties">[PARTY_A] &lt;--&gt; [PARTY_B]</span></div>
+          <div class="row"><span class="muted">TERMS:</span> <span id="meta-terms">No side deals or direct outreach without written release.</span></div>
         </div>
 
         <div class="note">
@@ -337,7 +338,7 @@
       <div class="topbar">
         <span class="room-id" id="room-badge-2">ROOM #884-ALPHA</span>
         <span class="status-white">E2EE: ON</span>
-        <span class="status-white">DMS: LOCKED</span>
+        <span class="status-white" id="dm-lock-badge">DMS: LOCKED</span>
         <div style="display:flex; gap:6px;">
           <button type="button" onclick="toggleLog()" style="padding:3px 7px; font-size:11px;">AUDIT LOG</button>
           <button type="button" onclick="wipeRoom()" style="padding:3px 7px; font-size:11px; color:var(--alert);">WIPE ROOM</button>
@@ -374,12 +375,20 @@
     <section id="s3" class="screen">
       <div class="topbar">
         <span class="room-id" id="room-badge-3">ROOM #884-ALPHA</span>
-        <span class="status-white">MULTI-PARTY RELEASE REQUIRED</span>
+        <span class="status-white" id="sc-status-badge">MULTI-PARTY RELEASE REQUIRED</span>
       </div>
 
       <div class="sc-body">
         <p>Direct 1-on-1 side-chat requires approval from all required parties:</p>
         <ul id="sig-list"></ul>
+        <label for="approver-role" style="margin-bottom:8px;">
+          <strong>APPROVING AS ROLE:</strong>
+          <select id="approver-role">
+            <option value="[ADMIN_01]">[ADMIN_01]</option>
+            <option value="[PARTY_A]">[PARTY_A]</option>
+            <option value="[PARTY_B]">[PARTY_B]</option>
+          </select>
+        </label>
         <button type="button" class="primary" onclick="approveSideChat()">APPROVE SIDE-CHAT</button>
         <button type="button" class="secondary" onclick="show(2)" style="margin-left:6px;">BACK TO CHAT</button>
         <div id="sc-msg" style="margin-top:8px; font-size:11px;"></div>
@@ -390,7 +399,7 @@
   <script>
     const flagRegex = /\b(ig|insta|instagram|snap|snapchat|signal|telegram|tele|whatsapp|facebook|fb|linkedin|mobile|cell|number|digits|handle|username|real name|full name|last name|surname|cash app|venmo|zelle|payid|wallet|side chat|off platform)\b|@/i;
     const params = new URLSearchParams(location.search);
-    const roomId = (params.get("room") || "ROOM-884-ALPHA").toUpperCase();
+    const roomId = (params.get("room") || "ROOM-884-ALPHA").trim().toUpperCase() || "ROOM-884-ALPHA";
 
     let ws = null;
     let joined = false;
@@ -398,6 +407,7 @@
     let currentMembers = [];
     let auditEntries = [];
     let sideChatState = {
+      unlocked: false,
       approvals: {
         "[PARTY_B]": null,
         "[PARTY_A]": null,
@@ -435,9 +445,8 @@
       if (step === 3) renderSideChat(sideChatState);
     }
 
-    function addAudit(text) {
-      const ts = new Date().toLocaleTimeString();
-      auditEntries.push(`[${ts}] ${text}`);
+    function renderAuditList(entries) {
+      auditEntries = Array.isArray(entries) ? entries.slice() : [];
       const box = document.getElementById("audit-log");
       if (box) {
         box.innerHTML = auditEntries.map(e => `<div>${escapeHtml(e)}</div>`).join("");
@@ -445,21 +454,29 @@
       }
     }
 
+    function appendAuditLine(line) {
+      if (!line) return;
+      auditEntries.push(line);
+      renderAuditList(auditEntries);
+    }
+
     function toggleLog() {
       const wrap = document.getElementById("audit-wrap");
       wrap.style.display = wrap.style.display === "none" ? "block" : "none";
     }
 
-    function appendMessage({ sender, text, flagged = false, system = false }) {
+    function appendMessage({ sender, ts = "", text, extraHtml = null, flagged = false }) {
       const msgs = document.getElementById("msgs");
       const div = document.createElement("div");
-      if (system) {
+      if (sender === "SYSTEM") {
         div.className = "msg-line msg-meta";
-        div.textContent = text;
+        div.textContent = `${ts ? `[${ts}] ` : ""}${text}`;
       } else {
         div.className = `msg-line${flagged ? " msg-flagged" : ""}`;
         const flagTag = flagged ? ` <span class="alert">[FLAGGED FOR ADMIN]</span>` : "";
-        div.innerHTML = `<strong>${escapeHtml(sender)}:</strong> ${escapeHtml(text)}${flagTag}`;
+        const extra = extraHtml ? `<div>${extraHtml}</div>` : "";
+        const timePrefix = ts ? `<span class="msg-meta">[${escapeHtml(ts)}]</span> ` : "";
+        div.innerHTML = `${timePrefix}<strong>${escapeHtml(sender)}:</strong> ${escapeHtml(text)}${flagTag}${extra}`;
       }
       msgs.appendChild(div);
       msgs.scrollTop = msgs.scrollHeight;
@@ -469,7 +486,7 @@
       const msgs = document.getElementById("msgs");
       const banner = document.createElement("div");
       banner.className = "nudge-banner";
-      banner.textContent = `>> ${byAlias} sent a NUDGE <<`;
+      banner.textContent = `>> ${byAlias} just sent a Nudge. <<`;
       msgs.appendChild(banner);
       msgs.scrollTop = msgs.scrollHeight;
 
@@ -509,6 +526,36 @@
         }
         return `<li><span class="muted">[ ] ${r.label}</span> — PENDING</li>`;
       }).join("");
+
+      const dmBadge = document.getElementById("dm-lock-badge");
+      const scBadge = document.getElementById("sc-status-badge");
+      if (sc.unlocked) {
+        if (dmBadge) dmBadge.textContent = "DMS: UNLOCKED";
+        if (scBadge) scBadge.textContent = "SIDE-CHAT UNLOCKED (3/3)";
+      } else {
+        if (dmBadge) dmBadge.textContent = "DMS: LOCKED";
+        if (scBadge) scBadge.textContent = "MULTI-PARTY RELEASE REQUIRED";
+      }
+    }
+
+    async function loadRoomState() {
+      try {
+        const res = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/state`);
+        if (!res.ok) return;
+        const state = await res.json();
+        if (state.admin) document.getElementById("meta-admin").textContent = state.admin;
+        if (state.parties) document.getElementById("meta-parties").textContent = state.parties;
+        if (state.terms) document.getElementById("meta-terms").textContent = state.terms;
+        if (Array.isArray(state.members)) renderRoster(state.members);
+        if (Array.isArray(state.messages)) {
+          document.getElementById("msgs").innerHTML = "";
+          state.messages.forEach(m => appendMessage(m));
+        }
+        if (Array.isArray(state.audit_log)) renderAuditList(state.audit_log);
+        if (state.sidechat) renderSideChat(state.sidechat);
+      } catch {
+        // Ignore transient network errors while retrying
+      }
     }
 
     function wsSend(payload) {
@@ -521,7 +568,7 @@
 
     function connectSocket() {
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
-      const url = `${proto}//${location.host}/ws?room=${encodeURIComponent(roomId)}`;
+      const url = `${proto}//${location.host}/ws/${encodeURIComponent(roomId)}`;
       const statusEl = document.getElementById("conn-status");
       statusEl.textContent = "MSN DEAL ROOM // CONNECTING...";
 
@@ -529,9 +576,7 @@
 
       ws.onopen = () => {
         statusEl.innerHTML = `<span class="ok">MSN DEAL ROOM // LIVE MULTI-USER</span>`;
-        if (joined && myAlias) {
-          wsSend({ type: "join", alias: myAlias, room: roomId });
-        }
+        loadRoomState();
       };
 
       ws.onclose = () => {
@@ -551,40 +596,29 @@
           return;
         }
 
-        if (data.type === "state" || data.type === "roster") {
+        if (data.type === "join") {
           if (Array.isArray(data.members)) renderRoster(data.members);
-          if (data.side_chat) renderSideChat(data.side_chat);
-          if (Array.isArray(data.messages)) {
-            document.getElementById("msgs").innerHTML = "";
-            data.messages.forEach(m => appendMessage(m));
-          }
-          if (Array.isArray(data.audit)) {
-            auditEntries = data.audit.slice();
-            const box = document.getElementById("audit-log");
-            if (box) box.innerHTML = auditEntries.map(e => `<div>${escapeHtml(e)}</div>`).join("");
-          }
-        } else if (data.type === "chat") {
-          const flagged = Boolean(data.flagged || flagRegex.test(data.text || ""));
-          appendMessage({ sender: data.sender || "ANON", text: data.text || "", flagged });
-          addAudit(`CHAT ${data.sender || "ANON"}: ${data.text || ""}${flagged ? " [FLAGGED]" : ""}`);
+          if (data.message) appendMessage(data.message);
+          if (data.log) appendAuditLine(data.log);
+        } else if (data.type === "message") {
+          if (data.message) appendMessage(data.message);
+          if (Array.isArray(data.logs)) data.logs.forEach(l => appendAuditLine(l));
         } else if (data.type === "nudge") {
-          const who = data.sender || "PEER";
-          triggerNudgeBanner(who);
-          addAudit(`NUDGE from ${who}`);
-        } else if (data.type === "side_chat") {
-          if (data.side_chat) renderSideChat(data.side_chat);
-          addAudit(`SIDE-CHAT updated by ${data.by || "MEMBER"}`);
-        } else if (data.type === "wiped") {
+          triggerNudgeBanner(data.sender || "PEER");
+          if (data.message) appendMessage(data.message);
+          appendAuditLine(`NUDGE by ${data.sender || "PEER"}`);
+        } else if (data.type === "sidechat") {
+          if (data.sidechat) renderSideChat(data.sidechat);
+          if (Array.isArray(data.audit_log)) renderAuditList(data.audit_log);
+        } else if (data.type === "wipe") {
           document.getElementById("msgs").innerHTML = "";
-          auditEntries = [];
-          const box = document.getElementById("audit-log");
-          if (box) box.innerHTML = "";
-          appendMessage({ system: true, text: "Room session wiped." });
+          if (Array.isArray(data.messages)) data.messages.forEach(m => appendMessage(m));
+          if (Array.isArray(data.audit_log)) renderAuditList(data.audit_log);
         }
       };
     }
 
-    function joinRoom() {
+    async function joinRoom() {
       const aliasInput = document.getElementById("alias");
       const agreeInput = document.getElementById("agree");
       const errEl = document.getElementById("err1");
@@ -603,13 +637,24 @@
       myAlias = alias;
       joined = true;
 
+      try {
+        const res = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/join`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ alias: myAlias })
+        });
+        if (res.ok) {
+          const out = await res.json();
+          if (Array.isArray(out.members)) renderRoster(out.members);
+        }
+      } catch {
+        // Fallback to local roster if request fails
+      }
+
       if (!currentMembers.includes(myAlias)) {
         renderRoster([...currentMembers, myAlias]);
       }
 
-      wsSend({ type: "join", alias: myAlias, room: roomId });
-      appendMessage({ system: true, text: `Signed in as ${myAlias}.` });
-      addAudit(`JOIN ${myAlias}`);
       show(2);
     }
 
@@ -619,12 +664,21 @@
       const text = input.value.trim();
       if (!text) return;
 
+      const sender = myAlias || "Guest";
       const flagged = flagRegex.test(text);
-      const sent = wsSend({ type: "chat", sender: myAlias || "ANON", text, flagged, room: roomId });
+      const logEntry = flagged ? `CONTACT FLAG BY ${sender}: ${text}` : null;
+
+      const sent = wsSend({
+        type: "message",
+        sender,
+        text,
+        extraHtml: null,
+        flagged,
+        logEntry
+      });
 
       if (!sent) {
-        appendMessage({ sender: myAlias || "ANON", text, flagged });
-        addAudit(`LOCAL CHAT ${myAlias || "ANON"}: ${text}${flagged ? " [FLAGGED]" : ""}`);
+        appendMessage({ sender, ts: new Date().toTimeString().slice(0, 5), text, flagged });
       }
 
       statusEl.innerHTML = flagged
@@ -635,41 +689,46 @@
     }
 
     function sendNudge() {
-      const who = myAlias || "YOU";
-      const sent = wsSend({ type: "nudge", sender: who, room: roomId });
+      const sender = myAlias || "Guest";
+      const sent = wsSend({ type: "nudge", sender });
       if (!sent) {
-        triggerNudgeBanner(who);
-        addAudit(`LOCAL NUDGE from ${who}`);
+        triggerNudgeBanner(sender);
       }
     }
 
-    function approveSideChat() {
-      const sig = `${myAlias || "MEMBER"}-${Date.now().toString(36).toUpperCase()}`;
-      const targetKey = sideChatState.approvals["[ADMIN_01]"]
-        ? (sideChatState.approvals["[PARTY_A]"] ? "[PARTY_B]" : "[PARTY_A]")
-        : "[ADMIN_01]";
+    async function approveSideChat() {
+      const approver = document.getElementById("approver-role").value;
+      const sig = `${(myAlias || approver).replace(/[^A-Za-z0-9_-]/g, "")}-${Date.now().toString(36).toUpperCase()}`;
 
-      sideChatState.approvals[targetKey] = sig;
-      renderSideChat(sideChatState);
-      wsSend({ type: "side_chat_approve", role: targetKey, sig, by: myAlias || "MEMBER", room: roomId });
-      addAudit(`SIDE-CHAT approval by ${myAlias || "MEMBER"} for ${targetKey}`);
-      document.getElementById("sc-msg").innerHTML = `<span class="ok">Recorded approval for ${escapeHtml(targetKey)} (${escapeHtml(sig)}).</span>`;
+      try {
+        const res = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/sidechat/approve`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ approver, sig })
+        });
+        if (res.ok) {
+          const sc = await res.json();
+          renderSideChat(sc);
+          document.getElementById("sc-msg").innerHTML = `<span class="ok">Approved as ${escapeHtml(approver)} (${escapeHtml(sig)}).</span>`;
+        }
+      } catch {
+        document.getElementById("sc-msg").innerHTML = `<span class="alert">Could not record approval.</span>`;
+      }
     }
 
-    function wipeRoom() {
-      const sent = wsSend({ type: "wipe", by: myAlias || "MEMBER", room: roomId });
-      if (!sent) {
+    async function wipeRoom() {
+      try {
+        await fetch(`/api/rooms/${encodeURIComponent(roomId)}/wipe`, { method: "POST" });
+      } catch {
         document.getElementById("msgs").innerHTML = "";
-        auditEntries = [];
-        const box = document.getElementById("audit-log");
-        if (box) box.innerHTML = "";
-        appendMessage({ system: true, text: "Room session wiped locally." });
+        appendMessage({ sender: "SYSTEM", text: "[WIPED] Local room view cleared." });
       }
     }
 
     setRoomBadges();
     renderRoster([]);
     renderSideChat(sideChatState);
+    loadRoomState();
     connectSocket();
   </script>
 </body>
