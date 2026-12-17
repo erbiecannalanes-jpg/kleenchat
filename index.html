@@ -389,14 +389,6 @@
     let roomInitiator = null;
     let currentMembers = [];
     let auditEntries = [];
-    let sideChatState = {
-      unlocked: false,
-      approvals: {
-        "[PARTY_B]": null,
-        "[PARTY_A]": null,
-        "[ADMIN_01]": null
-      }
-    };
 
     function escapeHtml(str) {
       return String(str ?? "")
@@ -583,7 +575,7 @@ async function loadRoomState() {
         } else if (data.type === "nudge") {
           triggerNudgeBanner(data.sender || "PEER");
           if (data.message) appendMessage(data.message);
-          appendAuditLine(`NUDGE by ${data.sender || "PEER"}`); else if (data.type === "pong") {
+          appendAuditLine(`NUDGE by ${data.sender || "PEER"}`);} else if (data.type === "pong") {
           // Heartbeat acknowledged
         } else if (data.type === "roster") {
           if (Array.isArray(data.members)) renderRoster(data.members);
