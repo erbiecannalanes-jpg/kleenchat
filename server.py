@@ -31,8 +31,6 @@ def ensure_room(room_id: str) -> dict:
                 }
             ],
             "audit_log": [f"{now_ts} {clean_id} INITIALIZED"],
-"unlocked": False,
-            },
             "connections": [],
             "presence": {},
         }
@@ -133,7 +131,6 @@ async def wipe_room(room_id: str):
         "target": "ROOM PARTIES",
         "reason": "Direct 1-on-1 release",
         "approvals": {},
-        "unlocked": False,
     }
     room["messages"] = [
         {
@@ -153,7 +150,6 @@ async def wipe_room(room_id: str):
             "messages": room["messages"],
             "audit_log": room["audit_log"],
             "sidechat": room["sidechat"],
-        },
     )
     return {"ok": True}
 
