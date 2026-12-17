@@ -89,6 +89,7 @@ def get_state(room_id: str):
         "members": online_members(room),
         "messages": room["messages"],
         "audit_log": room["audit_log"],
+    }
 
 
 @app.post("/api/rooms/{room_id}/join")
