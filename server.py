@@ -130,6 +130,7 @@ async def wipe_room(room_id: str):
             "text": "[WIPED] Room keys destroyed, media purged, roster cleared, and thread wiped.",
             "extraHtml": None,
             "flagged": False,
+        }
     ]
     room["audit_log"].append(f"{ts} ROOM WIPED")
     await broadcast(
