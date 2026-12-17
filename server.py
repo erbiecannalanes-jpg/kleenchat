@@ -89,7 +89,6 @@ def get_state(room_id: str):
         "members": online_members(room),
         "messages": room["messages"],
         "audit_log": room["audit_log"],
-        "sidechat": room["sidechat"],
     }
 
 
@@ -126,7 +125,6 @@ async def wipe_room(room_id: str):
     room["members"] = []
     room["initiator"] = None
     room["admin"] = "ROOM HOST"
-    room["sidechat"] = {
         "requested_by": None,
         "target": "ROOM PARTIES",
         "reason": "Direct 1-on-1 release",
@@ -149,7 +147,7 @@ async def wipe_room(room_id: str):
             "members": online_members(room),
             "messages": room["messages"],
             "audit_log": room["audit_log"],
-            "sidechat": room["sidechat"],
+        },
     )
     return {"ok": True}
 
