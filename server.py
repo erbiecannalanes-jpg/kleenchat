@@ -187,6 +187,13 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
             kind = data.get("type")
             ts = time.strftime("%H:%M")
 
+            if kind == "ping":
+                try:
+                    await websocket.send_json({"type": "pong"})
+                except Exception:
+                    pass
+                continue
+
             if kind == "identify":
                 alias = str(data.get("alias", "")).strip()
                 if alias:

@@ -402,6 +402,7 @@
     const roomId = (params.get("room") || "ROOM-884-ALPHA").trim().toUpperCase() || "ROOM-884-ALPHA";
 
     let ws = null;
+    let heartbeatTimer = null;
     let joined = false;
     const aliasStorageKey = `kleenchat_alias_${roomId}`;
     let myAlias = "";
@@ -598,6 +599,12 @@ async function loadRoomState() {
       ws = new WebSocket(url);
 
       ws.onopen = () => {
+        if (heartbeatTimer) clearInterval(heartbeatTimer);
+        heartbeatTimer = setInterval(() => {
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            wsSend({ type: "ping" });
+          }
+        }, 3000);
         if (myAlias) wsSend({ type: "identify", alias: myAlias });
         statusEl.innerHTML = `<span class="ok">MSN DEAL ROOM // LIVE MULTI-USER</span>`;
         loadRoomState();
@@ -634,6 +641,8 @@ async function loadRoomState() {
         } else if (data.type === "sidechat") {
           if (data.sidechat) renderSideChat(data.sidechat);
           if (Array.isArray(data.audit_log)) renderAuditList(data.audit_log);
+        } else if (data.type === "pong") {
+          // Heartbeat acknowledged
         } else if (data.type === "roster") {
           if (Array.isArray(data.members)) renderRoster(data.members);
         } else if (data.type === "wipe") {
