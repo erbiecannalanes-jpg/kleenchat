@@ -1,0 +1,563 @@
+index.html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ROOM #884-ALPHA // MSN Deal Room</title>
+  <style>
+    :root {
+      --bg: #c6dff5;
+      --panel: #f5faff;
+      --panel-alt: #e1effb;
+      --ink: #162b42;
+      --muted: #556f8a;
+      --border: #94b8d7;
+      --msn-blue-top: #589cd6;
+      --msn-blue-mid: #3678b5;
+      --msn-blue-bot: #23598c;
+      --accent: #1e8e3e;
+      --accent-soft: #e3f6e8;
+      --alert: #c93b2b;
+      --alert-soft: #fdeceb;
+      --warn: #b26a00;
+      --warn-soft: #fff5e0;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 14px;
+      background: linear-gradient(180deg, #d9ecfc 0%, var(--bg) 100%);
+      color: var(--ink);
+      font-family: Tahoma, "Trebuchet MS", "Segoe UI", sans-serif;
+      font-size: 13px;
+      line-height: 1.45;
+      min-height: 100vh;
+    }
+
+    .wrap {
+      max-width: 780px;
+      margin: 0 auto;
+    }
+
+    .browser-tip {
+      margin-bottom: 10px;
+      padding: 7px 11px;
+      background: #fff9e6;
+      border: 1px solid #d9be75;
+      border-radius: 4px;
+      font-size: 11px;
+      color: #4a3708;
+    }
+
+    .demo-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      margin-bottom: 12px;
+      background: linear-gradient(180deg, #f3f9fe 0%, #dcebf8 100%);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      font-size: 11px;
+      box-shadow: 0 1px 3px rgba(23, 43, 66, 0.1);
+    }
+
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    button {
+      font-family: inherit;
+      font-size: 12px;
+      color: var(--ink);
+      background: linear-gradient(180deg, #ffffff 0%, #d8e8f6 100%);
+      border: 1px solid #84a9c9;
+      border-radius: 4px;
+      padding: 6px 11px;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: linear-gradient(180deg, #ffffff 0%, #c3dcf2 100%);
+      border-color: #4678a3;
+    }
+
+    button.active, button.primary {
+      background: linear-gradient(180deg, #56a6e6 0%, #2768a3 100%);
+      color: #ffffff;
+      border-color: #1c4e7d;
+      font-weight: bold;
+    }
+
+    button.primary:hover {
+      background: linear-gradient(180deg, #65b2ee 0%, #2f75b5 100%);
+    }
+
+    .screen {
+      display: none;
+      background: var(--panel);
+      border: 1px solid #7aa1c4;
+      border-radius: 6px;
+      overflow: hidden;
+      box-shadow: 0 5px 16px rgba(27, 74, 120, 0.16);
+    }
+
+    .screen.active { display: block; }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 12px;
+      background: linear-gradient(180deg, var(--msn-blue-top) 0%, var(--msn-blue-mid) 52%, var(--msn-blue-bot) 100%);
+      color: #ffffff;
+      border-bottom: 1px solid #1b4b78;
+      font-size: 11px;
+    }
+
+    .topbar .status-white {
+      color: #ffffff;
+      font-weight: bold;
+    }
+
+    .topbar button {
+      background: linear-gradient(180deg, #ffffff 0%, #e4eff9 100%);
+      color: var(--ink);
+      border-color: #1a4975;
+    }
+
+    .room-id {
+      font-weight: bold;
+      letter-spacing: 0.03em;
+      padding: 2px 8px;
+      border-radius: 4px;
+      border: 1px solid rgba(255, 255, 255, 0.45);
+      background: rgba(11, 35, 61, 0.35);
+      color: #ffffff;
+    }
+
+    .ok { color: var(--accent); font-weight: bold; }
+    .warn { color: var(--warn); font-weight: bold; }
+    .alert { color: var(--alert); font-weight: bold; }
+    .muted { color: var(--muted); }
+
+    .section { padding: 14px; }
+
+    .row {
+      margin-bottom: 6px;
+      font-size: 12px;
+    }
+
+    .note {
+      padding: 10px 12px;
+      background: #eaf4fc;
+      border: 1px solid var(--border);
+      border-left: 4px solid #357ab8;
+      border-radius: 4px;
+      margin: 12px 0;
+      font-size: 12px;
+      color: var(--ink);
+    }
+
+    .note-title {
+      font-weight: bold;
+      color: #1e4f7d;
+      margin-bottom: 4px;
+      font-size: 12px;
+    }
+
+    .note ul {
+      margin: 4px 0 0 0;
+      padding-left: 18px;
+    }
+
+    .note li {
+      margin-bottom: 4px;
+    }
+
+    input[type="text"] {
+      width: 100%;
+      font-family: inherit;
+      font-size: 13px;
+      padding: 8px 10px;
+      background: #ffffff;
+      color: var(--ink);
+      border: 1px solid #88accb;
+      border-radius: 4px;
+      margin-top: 6px;
+    }
+
+    input[type="text"]:focus {
+      outline: none;
+      border-color: #2970b0;
+      box-shadow: 0 0 0 2px rgba(54, 120, 181, 0.15);
+    }
+
+    .check {
+      display: flex;
+      gap: 8px;
+      align-items: flex-start;
+      margin: 12px 0;
+      font-size: 12px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 205px 1fr;
+      min-height: 360px;
+    }
+
+    .roster {
+      padding: 12px;
+      border-right: 1px solid var(--border);
+      background: linear-gradient(180deg, #ebf4fc 0%, #dfeefb 100%);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .peer {
+      padding: 8px;
+      border: 1px solid #b0cce6;
+      border-radius: 4px;
+      background: #ffffff;
+      font-size: 12px;
+      box-shadow: 0 1px 2px rgba(22, 43, 66, 0.04);
+    }
+
+    .msn-dot {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, #7dff9b, #1d9a40);
+      border: 1px solid #136b2b;
+      margin-right: 5px;
+      vertical-align: middle;
+    }
+
+    .thread {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background: #ffffff;
+    }
+
+    .msgs {
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      max-height: 310px;
+      overflow-y: auto;
+    }
+
+    .msg {
+      border-left: 3px solid #7ab0de;
+      padding-left: 9px;
+      font-size: 12px;
+    }
+
+    .says {
+      color: var(--muted);
+      font-size: 11px;
+      margin-bottom: 2px;
+    }
+
+    .says strong {
+      color: #24588a;
+    }
+
+    .media-wrap {
+      margin-top: 6px;
+      padding: 6px;
+      border: 1px solid #b8d3eb;
+      border-radius: 4px;
+      background: #f2f8fd;
+      max-width: 280px;
+    }
+
+    .media-wrap img,
+    .media-wrap video {
+      display: block;
+      width: 100%;
+      max-height: 220px;
+      object-fit: cover;
+      border-radius: 3px;
+      background: #0e1a26;
+    }
+
+    .media-caption {
+      margin-top: 5px;
+      font-size: 10px;
+      color: var(--muted);
+    }
+
+    .file-tag {
+      margin-top: 5px;
+      padding: 5px 8px;
+      border: 1px dashed #6b9ac4;
+      border-radius: 4px;
+      background: #eef6fd;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .flag {
+      margin-top: 5px;
+      padding: 4px 7px;
+      border: 1px solid #e28d83;
+      border-radius: 4px;
+      background: var(--alert-soft);
+      color: var(--alert);
+      font-size: 11px;
+      font-weight: bold;
+    }
+
+    .bar-msg {
+      display: none;
+      padding: 8px 12px;
+      border-top: 1px solid var(--border);
+      background: var(--warn-soft);
+      font-size: 11px;
+      color: var(--ink);
+    }
+
+    .bar-msg.open { display: block; }
+
+    .composer {
+      display: flex;
+      gap: 6px;
+      padding: 10px 12px;
+      border-top: 1px solid var(--border);
+      background: var(--panel-alt);
+      align-items: center;
+    }
+
+    .composer input {
+      margin-top: 0;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .sig-list {
+      list-style: none;
+      padding: 0;
+      margin: 10px 0;
+      font-size: 12px;
+    }
+
+    .sig-list li {
+      padding: 5px 2px;
+      border-bottom: 1px dashed #b9d2e8;
+    }
+
+    @keyframes nudgeShake {
+      0%, 100% { transform: translate(0, 0); }
+      20% { transform: translate(-5px, 2px); }
+      40% { transform: translate(5px, -2px); }
+      60% { transform: translate(-4px, -2px); }
+      80% { transform: translate(4px, 2px); }
+    }
+
+    .nudge-anim {
+      animation: nudgeShake 0.35s ease-in-out;
+    }
+
+    @media (max-width: 660px) {
+      body { padding: 8px; }
+      .grid { grid-template-columns: 1fr; }
+      .roster {
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+      }
+      .composer { flex-wrap: wrap; }
+      .composer input { width: 100%; flex: none; order: -1; margin-bottom: 4px; }
+      .composer button { flex: 1; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap" id="app-wrap">
+    <div class="browser-tip">
+      Opened inside an app? Tap <strong>••• / Share -&gt; Open in Browser</strong> for your default browser (Safari, Chrome, DuckDuckGo, etc.).
+    </div>
+
+    <div class="demo-bar">
+      <span class="muted" id="live-status" style="font-weight:bold;">MSN DEAL ROOM // CONNECTING...</span>
+      <div class="tabs">
+        <button id="t1" class="active" onclick="show(1)">1. Intro Gate</button>
+        <button id="t2" onclick="show(2)">2. Group Chat</button>
+        <button id="t3" onclick="show(3)">3. Side-Chat</button>
+      </div>
+    </div>
+
+    <!-- 1. INTRO GATE -->
+    <section id="s1" class="screen active">
+      <div class="topbar">
+        <span class="room-id" id="room-badge-1">ROOM #884-ALPHA</span>
+        <span class="status-white">[E2EE ACTIVE]</span>
+        <span class="status-white">[ALIAS ONLY // NO APP INSTALL]</span>
+      </div>
+      <div class="section">
+        <div class="row"><strong>FORMAL INTRODUCTION</strong></div>
+        <div class="row"><span class="muted">ADMIN:</span> [ADMIN_01]</div>
+        <div class="row"><span class="muted">PARTIES:</span> [PARTY_A] &lt;--&gt; [PARTY_B]</div>
+        <div class="row"><span class="muted">TERMS:</span> No side deals or direct outreach without written release.</div>
+
+        <div class="note">
+          <div class="note-title">HOW THIS ROOM PROTECTS YOU</div>
+          <ul>
+            <li><strong>Side-Deal Protection:</strong> Direct 1-on-1 DMs are locked by default. Nobody can quietly pull another party off-platform or start a private chat without explicit multi-party approval. Messages fishing for handles, phone numbers, real names, or outside apps are flagged for the Admin.</li>
+            <li><strong>Security &amp; Anonymity:</strong> Built to protect your privacy with zero app installs, no phone numbers, no emails, and no real names—just a temporary alias. All messages, photos, videos, and files stay within the room session and wipe when closed.</li>
+          </ul>
+        </div>
+
+        <label for="alias"><strong>DISPLAY ALIAS:</strong></label>
+        <input id="alias" type="text" value="Vendor_North" />
+
+        <label class="check">
+          <input id="agree" type="checkbox" />
+          <span>I accept the intro terms, DM lock, and zero-trail room rules.</span>
+        </label>
+
+        <button type="button" class="primary" onclick="joinRoom()">SIGN IN TO ROOM</button>
+        <span id="err1" class="alert" style="margin-left:8px; font-size:11px;"></span>
+      </div>
+    </section>
+
+    <!-- 2. GROUP CHAT -->
+    <section id="s2" class="screen">
+      <div class="topbar">
+        <span class="room-id" id="room-badge-2">ROOM #884-ALPHA</span>
+        <span class="status-white">E2EE: ON</span>
+        <span class="status-white">DMS: LOCKED</span>
+        <div style="display:flex; gap:6px;">
+          <button type="button" onclick="toggleLog()" style="padding:3px 7px; font-size:11px;">AUDIT LOG</button>
+          <button type="button" onclick="wipeRoom()" style="padding:3px 7px; font-size:11px; color:var(--alert);">WIPE ROOM</button>
+        </div>
+      </div>
+
+      <div class="grid">
+        <aside class="roster" id="roster-panel"></aside>
+
+        <div class="thread">
+          <div class="msgs" id="msgs"></div>
+
+          <div id="bar" class="bar-msg"></div>
+
+          <form class="composer" onsubmit="sendMsg(event)">
+            <input
+              id="media-picker"
+              type="file"
+              accept="image/*,video/*,.pdf,.doc,.docx,.txt,.csv,.xlsx,.zip"
+              style="display:none;"
+              onchange="attachMedia(event)"
+            />
+            <button type="button" onclick="document.getElementById('media-picker').click()">[PHOTO / VIDEO / FILE]</button>
+            <button type="button" onclick="sendNudge()" title="Send MSN Nudge">NUDGE</button>
+            <input id="txt" type="text" placeholder="Type message... (try 'IG', 'Signal', 'number', 'real name')" />
+            <button type="submit" class="primary">SEND</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. SIDE-CHAT APPROVAL -->
+    <section id="s3" class="screen">
+      <div class="topbar">
+        <span class="room-id" id="room-badge-3">ROOM #884-ALPHA</span>
+        <span class="status-white">[SIDE-CHAT REQUEST]</span>
+      </div>
+      <div class="section">
+        <div class="row"><span class="muted">REQUESTED BY:</span> [PARTY_B]</div>
+        <div class="row"><span class="muted">PRIVATE THREAD:</span> [PARTY_A] &lt;--&gt; [PARTY_B]</div>
+        <div class="row"><span class="muted">REASON:</span> Share compliance files</div>
+
+        <ul class="sig-list" id="sig-list"></ul>
+
+        <label class="check">
+          <input id="sc-check" type="checkbox" />
+          <span>I approve this side-chat under the original intro terms.</span>
+        </label>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="primary" onclick="approveSC()">APPROVE</button>
+          <button type="button" onclick="show(2)">BACK TO ROOM</button>
+        </div>
+        <div id="sc-msg" style="margin-top:8px; font-size:11px;"></div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const flagRegex = /\b(ig|insta|instagram|snap|snapchat|signal|telegram|tele|whatsapp|facebook|fb|linkedin|mobile|cell|number|digits|handle|username|real name|full name|last name|surname|cash app|venmo|zelle|payid|wallet|side chat|off platform)\b|@/i;
+    const activeObjectUrls = [];
+    const params = new URLSearchParams(location.search);
+    const roomId = (params.get("room") || "ROOM-884-ALPHA").toUpperCase();
+
+    let logItems = [];
+    let currentMembers = [];
+    let socket = null;
+
+    ["room-badge-1", "room-badge-2", "room-badge-3"].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = roomId;
+    });
+
+    function show(n) {
+      [1, 2, 3].forEach(i => {
+        document.getElementById("s" + i).classList.toggle("active", i === n);
+        document.getElementById("t" + i).classList.toggle("active", i === n);
+      });
+    }
+
+    function renderRoster(members) {
+      currentMembers = members || [];
+      const panel = document.getElementById("roster-panel");
+      const peerCards = currentMembers.map(name => {
+        if (name === "[ADMIN_01]") {
+          return `
+            <div class="peer">
+              <div><span class="msn-dot"></span><strong>${escapeHtml(name)}</strong></div>
+              <div class="muted" style="font-size:11px;">Initiator (Available)</div>
+            </div>
+          `;
+        }
+        return `
+          <div class="peer">
+            <div><span class="msn-dot"></span><strong>${escapeHtml(name)}</strong></div>
+            <button type="button" style="margin-top:6px; width:100%;" onclick="lockNotice('${escapeJs(name)}')">DM [LOCKED]</button>
+          </div>
+        `;
+      }).join("");
+
+      panel.innerHTML = `
+        <div class="muted" style="font-size:11px; font-weight:bold;">ONLINE (${currentMembers.length})</div>
+        ${peerCards}
+        <button type="button" class="primary" onclick="show(3)">REQUEST SIDE-CHAT</button>
+      `;
+    }
+
+    function renderSideChat(sc) {
+      if (!sc || !sc.approvals) return;
+      const list = document.getElementById("sig-list");
+      const roles = [
+        { key: "[PARTY_B]", label: "[PARTY_B]" },
+        { key: "[PARTY_A]", label: "[PARTY_A]" },
+        { key: "[ADMIN_01]", label: "[ADMIN_01] (INITIATOR)" }
+      ];
+      list.innerHTML = roles.map(r => {
+        const sig = sc.approvals[r.key];
+        if (sig) {
+          return `<li><span class="ok">[X] ${r.label}</span> — APPROVED | SIG: ${escapeHtml(sig)}</li>`;
+        } EOF
