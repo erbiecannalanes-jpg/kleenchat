@@ -91,7 +91,7 @@ def get_state(room_id: str):
         "admin": room["admin"],
         "parties": room["parties"],
         "terms": room["terms"],
-        "members": room["members"],
+        "members": online_members(room),
         "messages": room["messages"],
         "audit_log": room["audit_log"],
         "sidechat": room["sidechat"],
@@ -115,7 +115,7 @@ async def join_room(room_id: str, payload: JoinPayload):
         "flagged": False,
     }
     room["messages"].append(msg)
-    await broadcast(room, {"type": "join", "members": room["members"], "message": msg, "log": log_entry})
+    await broadcast(room, {"type": "join", "members": online_members(room), "message": msg, "log": log_entry})
     return {"ok": True, "members": room["members"]}
 
 
@@ -166,7 +166,7 @@ async def wipe_room(room_id: str):
         room,
         {
             "type": "wipe",
-            "members": room["members"],
+            "members": online_members(room),
             "messages": room["messages"],
             "audit_log": room["audit_log"],
             "sidechat": room["sidechat"],
