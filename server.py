@@ -38,8 +38,19 @@ def ensure_room(room_id: str) -> dict:
                 "unlocked": False,
             },
             "connections": [],
+            "presence": {},
         }
     return ROOMS[clean_id]
+
+
+
+def online_members(room: dict) -> list:
+    seen = []
+    for ws in room["connections"]:
+        alias = room.get("presence", {}).get(ws)
+        if alias and alias not in seen:
+            seen.append(alias)
+    return seen
 
 
 async def broadcast(room: dict, event: dict):
@@ -167,6 +178,7 @@ async def wipe_room(room_id: str):
 @app.websocket("/ws/{room_id}")
 async def websocket_endpoint(websocket: WebSocket, room_id: str):
     room = ensure_room(room_id)
+    room.setdefault("presence", {})
     await websocket.accept()
     room["connections"].append(websocket)
     try:
@@ -174,6 +186,15 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
             data = await websocket.receive_json()
             kind = data.get("type")
             ts = time.strftime("%H:%M")
+
+            if kind == "identify":
+                alias = str(data.get("alias", "")).strip()
+                if alias:
+                    room.setdefault("presence", {})[websocket] = alias
+                    if alias not in room["members"]:
+                        room["members"].append(alias)
+                    await broadcast(room, {"type": "roster", "members": online_members(room)})
+                continue
 
             if kind == "message":
                 msg = {
@@ -208,6 +229,8 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
     except WebSocketDisconnect:
         if websocket in room["connections"]:
             room["connections"].remove(websocket)
+        room.get("presence", {}).pop(websocket, None)
+        await broadcast(room, {"type": "roster", "members": online_members(room)})
 
 
 if __name__ == "__main__":

@@ -598,6 +598,7 @@ async function loadRoomState() {
       ws = new WebSocket(url);
 
       ws.onopen = () => {
+        if (myAlias) wsSend({ type: "identify", alias: myAlias });
         statusEl.innerHTML = `<span class="ok">MSN DEAL ROOM // LIVE MULTI-USER</span>`;
         loadRoomState();
       };
@@ -633,6 +634,8 @@ async function loadRoomState() {
         } else if (data.type === "sidechat") {
           if (data.sidechat) renderSideChat(data.sidechat);
           if (Array.isArray(data.audit_log)) renderAuditList(data.audit_log);
+        } else if (data.type === "roster") {
+          if (Array.isArray(data.members)) renderRoster(data.members);
         } else if (data.type === "wipe") {
           myAlias = "";
           try { sessionStorage.removeItem(aliasStorageKey); } catch {}
@@ -683,6 +686,7 @@ async function loadRoomState() {
         renderRoster([...currentMembers, myAlias]);
       }
 
+      wsSend({ type: "identify", alias: myAlias });
       show(2);
     }
 
