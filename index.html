@@ -760,11 +760,12 @@ async function loadRoomState() {
       const savedAlias = sessionStorage.getItem(aliasStorageKey);
       if (savedAlias) {
         myAlias = savedAlias;
-        const input = document.getElementById("alias-input");
-        const terms = document.getElementById("accept-terms");
+        joined = true;
+        const input = document.getElementById("alias");
+        const terms = document.getElementById("agree");
         if (input) input.value = savedAlias;
         if (terms) terms.checked = true;
-        if (typeof showStep === "function") showStep(2);
+        if (typeof show === "function") show(2);
       }
     } catch {}
     loadRoomState();
