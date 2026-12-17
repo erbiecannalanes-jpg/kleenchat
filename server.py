@@ -185,6 +185,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
                     "text": data.get("text", ""),
                     "extraHtml": data.get("extraHtml"),
                     "flagged": bool(data.get("flagged")),
+                }
                 room["messages"].append(msg)
                 new_logs = []
                 if msg["flagged"]:
@@ -204,6 +205,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
                     "text": f"{sender} just sent a Nudge.",
                     "extraHtml": None,
                     "flagged": False,
+                }
                 room["messages"].append(msg)
                 await broadcast(room, {"type": "nudge", "sender": sender, "message": msg})
     except WebSocketDisconnect:
