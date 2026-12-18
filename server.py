@@ -1,3 +1,4 @@
+from pathlib import Path
 import os
 import time
 from typing import Dict
@@ -11,7 +12,7 @@ ROOMS: Dict[str, dict] = {}
 
 
 def ensure_room(room_id: str) -> dict:
-    clean_id = room_id.strip().upper() or "ROOM-884-ALPHA"
+    clean_id = room_id.strip().upper() or "ROOM-409-KRONOS"
     if clean_id not in ROOMS:
         now_ts = time.strftime("%H:%M")
         ROOMS[clean_id] = {
@@ -80,6 +81,8 @@ def health_check():
 @app.get("/api/rooms/{room_id}/state")
 def get_state(room_id: str):
     room = ensure_room(room_id)
+    if "UPLOAD_ROOT" in globals():
+        shutil.rmtree(UPLOAD_ROOT / room["room_id"], ignore_errors=True)
     return {
         "room_id": room["room_id"],
         "admin": room["admin"],

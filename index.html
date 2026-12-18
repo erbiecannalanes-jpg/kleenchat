@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ROOM #884-ALPHA // MSN DEAL ROOM</title>
+  <title>ROOM #409-KRONOS // MSN DEAL ROOM</title>
   <style>
     :root {
       --bg: #dce6f2;
@@ -298,7 +298,7 @@
     <!-- 1. INTRO GATE -->
     <section id="s1" class="screen active">
       <div class="topbar">
-        <span class="room-id" id="room-badge-1">ROOM #884-ALPHA</span>
+        <span class="room-id" id="room-badge-1">ROOM #409-KRONOS</span>
         <span class="status-white">[E2EE ACTIVE]</span>
         <span class="status-white">[ALIAS ONLY // NO APP INSTALL]</span>
       </div>
@@ -335,7 +335,7 @@
     <!-- 2. GROUP CHAT -->
     <section id="s2" class="screen">
       <div class="topbar">
-        <span class="room-id" id="room-badge-2">ROOM #884-ALPHA</span>
+        <span class="room-id" id="room-badge-2">ROOM #409-KRONOS</span>
         <span class="status-white">E2EE: ON</span>
         <span class="status-white" id="policy-badge" title="All communication stays in the group chat; no side chats.">GROUP-ONLY DEAL POLICY</span>
         <div style="display:flex; gap:6px;">
@@ -348,11 +348,11 @@
         <aside class="roster" id="roster-panel"></aside>
 
         <div class="thread">
-        </div>
 
           <div id="group-policy-bar" style="margin:6px 0; padding:6px 10px; border:1px solid #888; font-size:11px; line-height:1.4;">
             <strong>GROUP-ONLY DEAL POLICY:</strong> Everything stays in the group chat—there are no side chats, private DMs, or off-room direct channels.
           </div>
+          <div id="notif-bar" style="display:flex;justify-content:space-between;align-items:center;font-size:11px;padding:4px 6px;background:#f2f6fc;border:1px solid #bfd0e6;"><span id="notif-status">Browser alerts: off</span><button type="button" class="secondary" onclick="requestAlertPermission()">ENABLE ALERTS</button></div>
           <div class="msgs" id="msgs"></div>
 
           <div id="audit-wrap" style="display:none;">
@@ -360,15 +360,15 @@
             <div class="audit-box" id="audit-log"></div>
           </div>
 
-          <div class="composer-row">
-            <input
-              id="msg-input"
-              type="text"
-              placeholder="Type message (avoid handles, phone numbers, real names, or outside apps)..."
-              onkeydown="if(event.key==='Enter') sendChat()"
-            />
-            <button type="button" class="primary" onclick="sendChat()">SEND</button>
-            <button type="button" class="secondary" onclick="sendNudge()">NUDGE</button>
+          <div class="composer-row" style="flex-direction:column;align-items:stretch;">
+            <textarea id="msg-input" rows="4" enterkeyhint="send" autocomplete="off" autocorrect="on" spellcheck="true" style="width:100%;padding:8px;border:1px solid var(--border);font-family:inherit;font-size:14px;resize:vertical;" placeholder="Type message (emojis from keyboard work here) — Enter to send, Shift+Enter for new line"></textarea>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;">
+              <input id="media-input" type="file" accept="image/*,video/*" hidden />
+              <button type="button" class="secondary" onclick="openMediaPicker()">PHOTO / VIDEO</button>
+              <button type="button" class="secondary" onclick="insertAdminFlag()">[FLAGGED FOR ADMIN]</button>
+              <button type="button" class="primary" onclick="sendChat()">SEND</button>
+              <button type="button" class="secondary" onclick="sendNudge()">NUDGE</button>
+            </div>
           </div>
           <div id="chat-status" style="font-size:11px; min-height:14px;"></div>
         </div>
@@ -379,7 +379,7 @@
   <script>
     const flagRegex = /\b(ig|insta|instagram|snap|snapchat|signal|telegram|tele|whatsapp|facebook|fb|linkedin|mobile|cell|number|digits|handle|username|real name|full name|last name|surname|cash app|venmo|zelle|payid|wallet|side chat|off platform)\b|@/i;
     const params = new URLSearchParams(location.search);
-    const roomId = (params.get("room") || "ROOM-884-ALPHA").trim().toUpperCase() || "ROOM-884-ALPHA";
+    const roomId = (params.get("room") || "ROOM-409-KRONOS").trim().toUpperCase() || "ROOM-409-KRONOS";
 
     let ws = null;
     let heartbeatTimer = null;
@@ -639,7 +639,7 @@ document.getElementById("msgs").innerHTML = "";
       if (!text) return;
 
       const sender = myAlias || "Guest";
-      const flagged = flagRegex.test(text);
+      const flagged = detectPhoneFlag(text);
       const logEntry = flagged ? `CONTACT FLAG BY ${sender}: ${text}` : null;
 
       const sent = wsSend({
@@ -758,6 +758,53 @@ try {
         }
       });
     });
+
+  
+    (function wireExtras() {
+      const mediaInput = document.getElementById("media-input");
+      if (mediaInput && !mediaInput.dataset.bound) {
+        mediaInput.dataset.bound = "1";
+        mediaInput.addEventListener("change", async () => {
+          const file = mediaInput.files && mediaInput.files[0];
+          if (!file) return;
+          if (file.size > 50 * 1024 * 1024) {
+            alert("File exceeds 50 MB limit.");
+            mediaInput.value = "";
+            return;
+          }
+          const form = new FormData();
+          form.append("file", file);
+          form.append("sender", myAlias || "Guest");
+          const res = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/upload`, { method: "POST", body: form });
+          mediaInput.value = "";
+          if (!res.ok) { alert("Upload failed."); return; }
+          const uploaded = await res.json();
+          const safeName = escapeHtml(file.name);
+          const extraHtml = file.type.startsWith("video/")
+            ? `<video controls preload="metadata" src="${uploaded.url}" style="max-width:380px;border-radius:4px;"></video><div>${safeName}</div>`
+            : `<img src="${uploaded.url}" alt="${safeName}" style="max-width:380px;border-radius:4px;" /><div>${safeName}</div>`;
+          wsSend({ type: "message", sender: myAlias || "Guest", text: `[MEDIA] ${file.name}`, extraHtml, flagged: false });
+        });
+      }
+      const origOnMessage = ws && ws.onmessage;
+      const hookSocket = () => {
+        if (!ws || ws._alertsHooked) return;
+        ws._alertsHooked = true;
+        const prev = ws.onmessage;
+        ws.onmessage = (ev) => {
+          if (prev) prev(ev);
+          try {
+            const d = JSON.parse(ev.data);
+            if (d.type === "nudge") {
+              fireBrowserNotification(`Kleenchat · ${roomId}`, `${d.sender || "PEER"} nudged the room.`, `nudge-${roomId}`);
+            } else if (d.type === "message" && d.message && d.message.sender !== myAlias && d.message.sender !== "SYSTEM") {
+              fireBrowserNotification(`Kleenchat · ${d.message.sender}`, d.message.text || "New attachment.", `msg-${roomId}`);
+            }
+          } catch {}
+        };
+      };
+      setInterval(hookSocket, 1000);
+    })();
 
   </script>
 </body>
