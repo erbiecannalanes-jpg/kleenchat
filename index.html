@@ -186,7 +186,7 @@
     .grid {
       display: grid;
       grid-template-columns: 220px 1fr;
-      min-height: 440px;
+      min-height: 460px;
     }
 
     @media (max-width: 720px) {
@@ -217,22 +217,45 @@
       gap: 8px;
     }
 
+    .notif-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      padding: 5px 8px;
+      background: #f2f6fc;
+      border: 1px solid #bfd0e6;
+    }
+
     .msgs {
       flex: 1;
       min-height: 270px;
-      max-height: 360px;
+      max-height: 380px;
       overflow-y: auto;
       border: 1px solid #c6d5e8;
       background: #fcfdff;
       padding: 8px;
     }
 
-    .msg-line { margin: 5px 0; line-height: 1.35; word-break: break-word; }
+    .msg-line {
+      margin: 6px 0;
+      line-height: 1.4;
+      word-break: break-word;
+      white-space: pre-wrap;
+    }
+
     .msg-meta { color: var(--muted); font-size: 11px; }
     .msg-flagged {
       background: #fff1f0;
       border-left: 3px solid var(--alert);
-      padding: 3px 6px;
+      padding: 4px 8px;
+    }
+
+    .media-caption {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
     }
 
     .nudge-banner {
@@ -255,16 +278,33 @@
       75% { transform: translate(-3px, -1px); }
     }
 
-    .composer-row {
+    .composer-centered {
       display: flex;
-      gap: 6px;
-      align-items: center;
+      flex-direction: column;
+      gap: 8px;
+      max-width: 760px;
+      width: 100%;
+      margin: 4px auto 0;
     }
 
-    .composer-row input[type="text"] {
-      max-width: none;
-      flex: 1;
-      margin-top: 0;
+    #msg-input {
+      width: 100%;
+      min-height: 104px;
+      max-height: 260px;
+      resize: vertical;
+      font-family: inherit;
+      font-size: 14px;
+      line-height: 1.45;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      background: #fff;
+    }
+
+    .composer-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      justify-content: flex-end;
     }
 
     .audit-box {
@@ -276,9 +316,6 @@
       font-size: 11px;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     }
-
-    .sc-body { padding: 14px; }
-    #sig-list { padding-left: 18px; line-height: 1.6; }
   </style>
 </head>
 <body>
@@ -314,8 +351,8 @@
         <div class="note">
           <div class="note-title">HOW THIS ROOM PROTECTS YOU</div>
           <ul>
-            <li><strong>Side-Deal Protection:</strong> Direct 1-on-1 DMs are locked by default. Nobody can quietly pull another party off-platform or start a private chat without explicit multi-party approval. Messages fishing for handles, phone numbers, real names, or outside apps are flagged for the Admin.</li>
-            <li><strong>Security &amp; Anonymity:</strong> Built to protect your privacy with zero app installs, no phone numbers, no emails, and no real names—just a temporary alias. All messages, photos, videos, and files stay within the room session and wipe when closed.</li>
+            <li><strong>Group-Only Deal Policy:</strong> Everything stays in the shared group thread—there are no side chats, private DMs, or off-room direct channels. Phone numbers, WhatsApp handles, or <code>[FLAGGED FOR ADMIN]</code> tags are flagged for the Admin.</li>
+            <li><strong>Security &amp; Anonymity:</strong> Built for zero app installs and temporary aliases. Messages, photos, videos, and files stay within the room session and purge on wipe.</li>
           </ul>
         </div>
 
@@ -324,7 +361,7 @@
 
         <label class="check">
           <input id="agree" type="checkbox" />
-          <span>I accept the intro terms, DM lock, and zero-trail room rules.</span>
+          <span>I accept the group-only deal terms and zero-trail room rules.</span>
         </label>
 
         <button type="button" class="primary" onclick="joinRoom()">SIGN IN TO ROOM</button>
@@ -348,11 +385,15 @@
         <aside class="roster" id="roster-panel"></aside>
 
         <div class="thread">
-
-          <div id="group-policy-bar" style="margin:6px 0; padding:6px 10px; border:1px solid #888; font-size:11px; line-height:1.4;">
+          <div id="group-policy-bar" style="padding:6px 10px; border:1px solid #888; font-size:11px; line-height:1.4;">
             <strong>GROUP-ONLY DEAL POLICY:</strong> Everything stays in the group chat—there are no side chats, private DMs, or off-room direct channels.
           </div>
-          <div id="notif-bar" style="display:flex;justify-content:space-between;align-items:center;font-size:11px;padding:4px 6px;background:#f2f6fc;border:1px solid #bfd0e6;"><span id="notif-status">Browser alerts: off</span><button type="button" class="secondary" onclick="requestAlertPermission()">ENABLE ALERTS</button></div>
+
+          <div id="notif-bar" class="notif-bar">
+            <span id="notif-status">Browser alerts: off</span>
+            <button type="button" class="secondary" onclick="requestAlertPermission()">ENABLE ALERTS</button>
+          </div>
+
           <div class="msgs" id="msgs"></div>
 
           <div id="audit-wrap" style="display:none;">
@@ -360,9 +401,18 @@
             <div class="audit-box" id="audit-log"></div>
           </div>
 
-          <div class="composer-row" style="flex-direction:column;align-items:stretch;">
-            <textarea id="msg-input" rows="4" enterkeyhint="send" autocomplete="off" autocorrect="on" spellcheck="true" style="width:100%;padding:8px;border:1px solid var(--border);font-family:inherit;font-size:14px;resize:vertical;" placeholder="Type message (emojis from keyboard work here) — Enter to send, Shift+Enter for new line"></textarea>
-            <div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;">
+          <div class="composer-centered">
+            <textarea
+              id="msg-input"
+              rows="4"
+              enterkeyhint="send"
+              autocomplete="off"
+              autocapitalize="sentences"
+              autocorrect="on"
+              spellcheck="true"
+              placeholder="Type message (keyboard emojis work) — Enter to send, Shift+Enter for new line"
+            ></textarea>
+            <div class="composer-actions">
               <input id="media-input" type="file" accept="image/*,video/*" hidden />
               <button type="button" class="secondary" onclick="openMediaPicker()">PHOTO / VIDEO</button>
               <button type="button" class="secondary" onclick="insertAdminFlag()">[FLAGGED FOR ADMIN]</button>
@@ -377,9 +427,9 @@
   </div>
 
   <script>
-    const flagRegex = /\b(ig|insta|instagram|snap|snapchat|signal|telegram|tele|whatsapp|facebook|fb|linkedin|mobile|cell|number|digits|handle|username|real name|full name|last name|surname|cash app|venmo|zelle|payid|wallet|side chat|off platform)\b|@/i;
+    const DEFAULT_ROOM_ID = "ROOM-409-KRONOS";
     const params = new URLSearchParams(location.search);
-    const roomId = (params.get("room") || "ROOM-409-KRONOS").trim().toUpperCase() || "ROOM-409-KRONOS";
+    const roomId = (params.get("room") || DEFAULT_ROOM_ID).trim().toUpperCase() || DEFAULT_ROOM_ID;
 
     let ws = null;
     let heartbeatTimer = null;
@@ -399,10 +449,48 @@
         .replace(/'/g, "&#39;");
     }
 
+    function detectPhoneFlag(text) {
+      const raw = String(text || "");
+      if (/\[FLAGGED FOR ADMIN\]/i.test(raw)) return true;
+      const withoutUnits = raw.replace(
+        /\d+(?:[.,]\d+)?\s*(?:kilos?|kg|kgs|grams?|g|ton(?:ne)?s?|lbs?|oz|units?|pcs|ml|l|x)/gi,
+        " "
+      );
+      if (/\+\d{1,3}[\s().-]*(?:\d[\s().-]*){6,14}\d/.test(withoutUnits)) return true;
+      if (/(?:wa|whatsapp)[^+\d]{0,12}(\+?\d[\d\s().-]{6,14}\d)/i.test(withoutUnits)) return true;
+      return /(?:^|[^\w+])(?:\(?\d{2,4}\)?[\s.-]){2,3}\d{3,4}(?=$|[^\w])/.test(withoutUnits);
+    }
+
+    function updateAlertStatus() {
+      const el = document.getElementById("notif-status");
+      if (!el) return;
+      if (!("Notification" in window)) {
+        el.textContent = "Browser alerts: unsupported";
+        return;
+      }
+      el.textContent = `Browser alerts: ${Notification.permission}`;
+    }
+
+    async function requestAlertPermission() {
+      if (!("Notification" in window)) return;
+      if (Notification.permission === "default") {
+        await Notification.requestPermission();
+      }
+      updateAlertStatus();
+    }
+
+    function fireBrowserNotification(title, body, tag) {
+      if (!("Notification" in window) || Notification.permission !== "granted" || !document.hidden) return;
+      try {
+        const n = new Notification(title, { body, tag, renotify: true });
+        n.onclick = () => { window.focus(); n.close(); };
+      } catch {}
+    }
+
     function setRoomBadges() {
       const display = roomId.replace(/-/g, "#").replace(/^ROOM#/, "ROOM #");
       document.title = `${display} // MSN DEAL ROOM`;
-      ["room-badge-1", "room-badge-2", "room-badge-3"].forEach(id => {
+      ["room-badge-1", "room-badge-2"].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.textContent = display;
       });
@@ -417,7 +505,7 @@
         document.getElementById(`s${n}`).classList.toggle("active", n === step);
         document.getElementById(`tab-${n}`).classList.toggle("active", n === step);
       });
-}
+    }
 
     function renderAuditList(entries) {
       auditEntries = Array.isArray(entries) ? entries.slice() : [];
@@ -470,7 +558,6 @@
       shell.classList.add("shake");
     }
 
-    
     function updateInitiatorUI(initiator) {
       if (initiator) roomInitiator = initiator;
       const badge = document.getElementById("room-initiator-badge");
@@ -478,17 +565,18 @@
       if (badge) {
         badge.textContent = label;
       } else {
-        const roomBar = document.querySelector(".room-bar, .topbar, header");
+        const roomBar = document.querySelector(".topbar");
         if (roomBar && !document.getElementById("room-initiator-badge")) {
           const span = document.createElement("span");
           span.id = "room-initiator-badge";
-          span.style.cssText = "margin-left:8px; font-size:11px; padding:2px 6px; border:1px solid currentColor; opacity:0.85;";
+          span.className = "status-white";
           span.textContent = label;
           roomBar.appendChild(span);
         }
       }
     }
-function renderRoster(members) {
+
+    function renderRoster(members) {
       currentMembers = Array.isArray(members) ? members : [];
       const panel = document.getElementById("roster-panel");
       const peerCards = currentMembers.length
@@ -501,7 +589,8 @@ function renderRoster(members) {
         <span class="muted" style="font-size:11px;">GROUP-ONLY: NO SIDE CHATS</span>
       `;
     }
-async function loadRoomState() {
+
+    async function loadRoomState() {
       try {
         const res = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/state`);
         if (!res.ok) return;
@@ -509,15 +598,14 @@ async function loadRoomState() {
         if (state.admin) document.getElementById("meta-admin").textContent = state.admin;
         if (state.parties) document.getElementById("meta-parties").textContent = state.parties;
         if (state.terms) document.getElementById("meta-terms").textContent = state.terms;
+        if (state.initiator) updateInitiatorUI(state.initiator);
         if (Array.isArray(state.members)) renderRoster(state.members);
         if (Array.isArray(state.messages)) {
           document.getElementById("msgs").innerHTML = "";
           state.messages.forEach(m => appendMessage(m));
         }
         if (Array.isArray(state.audit_log)) renderAuditList(state.audit_log);
-} catch {
-        // Ignore transient network errors while retrying
-      }
+      } catch {}
     }
 
     function wsSend(payload) {
@@ -539,9 +627,7 @@ async function loadRoomState() {
       ws.onopen = () => {
         if (heartbeatTimer) clearInterval(heartbeatTimer);
         heartbeatTimer = setInterval(() => {
-          if (ws && ws.readyState === WebSocket.OPEN) {
-            wsSend({ type: "ping" });
-          }
+          if (ws && ws.readyState === WebSocket.OPEN) wsSend({ type: "ping" });
         }, 3000);
         if (myAlias) wsSend({ type: "identify", alias: myAlias });
         statusEl.innerHTML = `<span class="ok">MSN DEAL ROOM // LIVE MULTI-USER</span>`;
@@ -559,31 +645,39 @@ async function loadRoomState() {
 
       ws.onmessage = event => {
         let data;
-        try {
-          data = JSON.parse(event.data);
-        } catch {
-          return;
-        }
+        try { data = JSON.parse(event.data); } catch { return; }
 
         if (data.type === "join") {
           if (Array.isArray(data.members)) renderRoster(data.members);
           if (data.message) appendMessage(data.message);
           if (data.log) appendAuditLine(data.log);
+          if (data.initiator) updateInitiatorUI(data.initiator);
         } else if (data.type === "message") {
-          if (data.message) appendMessage(data.message);
+          if (data.message) {
+            appendMessage(data.message);
+            if (data.message.sender !== myAlias && data.message.sender !== "SYSTEM") {
+              fireBrowserNotification(`Kleenchat · ${roomId}`, `${data.message.sender}: ${data.message.text || "New attachment."}`, `msg-${roomId}`);
+            }
+          }
           if (Array.isArray(data.logs)) data.logs.forEach(l => appendAuditLine(l));
         } else if (data.type === "nudge") {
-          triggerNudgeBanner(data.sender || "PEER");
+          const sender = data.sender || "PEER";
+          triggerNudgeBanner(sender);
           if (data.message) appendMessage(data.message);
-          appendAuditLine(`NUDGE by ${data.sender || "PEER"}`);} else if (data.type === "pong") {
+          appendAuditLine(`NUDGE by ${sender}`);
+          fireBrowserNotification(`Kleenchat · ${roomId}`, `${sender} nudged the room.`, `nudge-${roomId}`);
+        } else if (data.type === "pong") {
           // Heartbeat acknowledged
         } else if (data.type === "roster") {
           if (Array.isArray(data.members)) renderRoster(data.members);
+          if (data.initiator) updateInitiatorUI(data.initiator);
         } else if (data.type === "wipe") {
           myAlias = "";
+          roomInitiator = null;
+          updateInitiatorUI(null);
           try { sessionStorage.removeItem(aliasStorageKey); } catch {}
           if (Array.isArray(data.members)) renderRoster(data.members);
-document.getElementById("msgs").innerHTML = "";
+          document.getElementById("msgs").innerHTML = "";
           if (Array.isArray(data.messages)) data.messages.forEach(m => appendMessage(m));
           if (Array.isArray(data.audit_log)) renderAuditList(data.audit_log);
         }
@@ -596,14 +690,8 @@ document.getElementById("msgs").innerHTML = "";
       const errEl = document.getElementById("err1");
 
       const alias = aliasInput.value.trim();
-      if (!alias) {
-        errEl.textContent = "Please enter a display alias.";
-        return;
-      }
-      if (!agreeInput.checked) {
-        errEl.textContent = "You must accept the room rules first.";
-        return;
-      }
+      if (!alias) { errEl.textContent = "Please enter a display alias."; return; }
+      if (!agreeInput.checked) { errEl.textContent = "You must accept the room rules first."; return; }
 
       errEl.textContent = "";
       myAlias = alias;
@@ -620,14 +708,9 @@ document.getElementById("msgs").innerHTML = "";
           const out = await res.json();
           if (Array.isArray(out.members)) renderRoster(out.members);
         }
-      } catch {
-        // Fallback to local roster if request fails
-      }
+      } catch {}
 
-      if (!currentMembers.includes(myAlias)) {
-        renderRoster([...currentMembers, myAlias]);
-      }
-
+      if (!currentMembers.includes(myAlias)) renderRoster([...currentMembers, myAlias]);
       wsSend({ type: "identify", alias: myAlias });
       show(2);
     }
@@ -640,23 +723,13 @@ document.getElementById("msgs").innerHTML = "";
 
       const sender = myAlias || "Guest";
       const flagged = detectPhoneFlag(text);
-      const logEntry = flagged ? `CONTACT FLAG BY ${sender}: ${text}` : null;
+      const logEntry = flagged ? `CONTACT/ADMIN FLAG BY ${sender}` : null;
 
-      const sent = wsSend({
-        type: "message",
-        sender,
-        text,
-        extraHtml: null,
-        flagged,
-        logEntry
-      });
-
-      if (!sent) {
-        appendMessage({ sender, ts: new Date().toTimeString().slice(0, 5), text, flagged });
-      }
+      const sent = wsSend({ type: "message", sender, text, extraHtml: null, flagged, logEntry });
+      if (!sent) appendMessage({ sender, ts: new Date().toTimeString().slice(0, 5), text, flagged });
 
       statusEl.innerHTML = flagged
-        ? `<span class="alert">Flagged: message contains terms associated with off-platform contact or personal identifiers.</span>`
+        ? `<span class="alert">Flagged: phone/WhatsApp pattern or [FLAGGED FOR ADMIN] detected.</span>`
         : "";
       input.value = "";
       input.focus();
@@ -665,72 +738,7 @@ document.getElementById("msgs").innerHTML = "";
     function sendNudge() {
       const sender = myAlias || "Guest";
       const sent = wsSend({ type: "nudge", sender });
-      if (!sent) {
-        triggerNudgeBanner(sender);
-      }
-    }
-async function wipeRoom() {
-      try {
-        await fetch(`/api/rooms/${encodeURIComponent(roomId)}/wipe`, { method: "POST" });
-      } catch {
-        document.getElementById("msgs").innerHTML = "";
-        appendMessage({ sender: "SYSTEM", text: "[WIPED] Local room view cleared." });
-      }
-    }
-
-    setRoomBadges();
-    renderRoster([]);
-try {
-      const savedAlias = sessionStorage.getItem(aliasStorageKey);
-      if (savedAlias) {
-        myAlias = savedAlias;
-        joined = true;
-        const input = document.getElementById("alias");
-        const terms = document.getElementById("agree");
-        if (input) input.value = savedAlias;
-        if (terms) terms.checked = true;
-        if (typeof show === "function") show(2);
-      }
-    } catch {}
-    loadRoomState();
-    connectSocket();
-  
-    function updateAlertStatus() {
-      const el = document.getElementById("notif-status");
-      if (!el) return;
-      if (!("Notification" in window)) {
-        el.textContent = "Browser alerts: unsupported";
-        return;
-      }
-      el.textContent = `Browser alerts: ${Notification.permission}`;
-    }
-
-    async function requestAlertPermission() {
-      if (!("Notification" in window)) return;
-      if (Notification.permission === "default") {
-        await Notification.requestPermission();
-      }
-      updateAlertStatus();
-    }
-
-    function fireBrowserNotification(title, body, tag) {
-      if (!("Notification" in window) || Notification.permission !== "granted" || !document.hidden) return;
-      try {
-        const n = new Notification(title, { body, tag, renotify: true });
-        n.onclick = () => { window.focus(); n.close(); };
-      } catch {}
-    }
-
-    function detectPhoneFlag(text) {
-      const raw = String(text || "");
-      if (/\[FLAGGED FOR ADMIN\]/i.test(raw)) return true;
-      const withoutUnits = raw.replace(
-        /\b\d+(?:[.,]\d+)?\s*(?:kilos?|kg|kgs|grams?|g|ton(?:ne)?s?|lbs?|oz|units?|pcs|ml|l|x)\b/gi,
-        " "
-      );
-      if (/\+\d{1,3}[\s().-]*(?:\d[\s().-]*){6,14}\d/.test(withoutUnits)) return true;
-      if (/\b(?:wa|whatsapp)\b[^+\d]{0,12}(\+?\d[\d\s().-]{6,14}\d)/i.test(withoutUnits)) return true;
-      return /(?:^|[^\w+])(?:\(?\d{2,4}\)?[\s.-]){2,3}\d{3,4}(?=$|[^\w])/.test(withoutUnits);
+      if (!sent) triggerNudgeBanner(sender);
     }
 
     function insertAdminFlag() {
@@ -748,64 +756,65 @@ try {
       document.getElementById("media-input")?.click();
     }
 
-    document.addEventListener("DOMContentLoaded", () => {
-      updateAlertStatus();
-      const input = document.getElementById("msg-input");
-      input?.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
-          e.preventDefault();
-          if (typeof sendChat === "function") sendChat();
-        }
-      });
+    async function wipeRoom() {
+      try {
+        await fetch(`/api/rooms/${encodeURIComponent(roomId)}/wipe`, { method: "POST" });
+      } catch {
+        document.getElementById("msgs").innerHTML = "";
+        appendMessage({ sender: "SYSTEM", text: "[WIPED] Local room view cleared." });
+      }
+    }
+
+    setRoomBadges();
+    renderRoster([]);
+    updateAlertStatus();
+
+    const msgInput = document.getElementById("msg-input");
+    msgInput?.addEventListener("keydown", e => {
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        sendChat();
+      }
     });
 
-  
-    (function wireExtras() {
-      const mediaInput = document.getElementById("media-input");
-      if (mediaInput && !mediaInput.dataset.bound) {
-        mediaInput.dataset.bound = "1";
-        mediaInput.addEventListener("change", async () => {
-          const file = mediaInput.files && mediaInput.files[0];
-          if (!file) return;
-          if (file.size > 50 * 1024 * 1024) {
-            alert("File exceeds 50 MB limit.");
-            mediaInput.value = "";
-            return;
-          }
-          const form = new FormData();
-          form.append("file", file);
-          form.append("sender", myAlias || "Guest");
-          const res = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/upload`, { method: "POST", body: form });
-          mediaInput.value = "";
-          if (!res.ok) { alert("Upload failed."); return; }
-          const uploaded = await res.json();
-          const safeName = escapeHtml(file.name);
-          const extraHtml = file.type.startsWith("video/")
-            ? `<video controls preload="metadata" src="${uploaded.url}" style="max-width:380px;border-radius:4px;"></video><div>${safeName}</div>`
-            : `<img src="${uploaded.url}" alt="${safeName}" style="max-width:380px;border-radius:4px;" /><div>${safeName}</div>`;
-          wsSend({ type: "message", sender: myAlias || "Guest", text: `[MEDIA] ${file.name}`, extraHtml, flagged: false });
-        });
+    const mediaInput = document.getElementById("media-input");
+    mediaInput?.addEventListener("change", async () => {
+      const file = mediaInput.files && mediaInput.files[0];
+      if (!file) return;
+      if (file.size > 50 * 1024 * 1024) {
+        alert("File exceeds 50 MB limit.");
+        mediaInput.value = "";
+        return;
       }
-      const origOnMessage = ws && ws.onmessage;
-      const hookSocket = () => {
-        if (!ws || ws._alertsHooked) return;
-        ws._alertsHooked = true;
-        const prev = ws.onmessage;
-        ws.onmessage = (ev) => {
-          if (prev) prev(ev);
-          try {
-            const d = JSON.parse(ev.data);
-            if (d.type === "nudge") {
-              fireBrowserNotification(`Kleenchat · ${roomId}`, `${d.sender || "PEER"} nudged the room.`, `nudge-${roomId}`);
-            } else if (d.type === "message" && d.message && d.message.sender !== myAlias && d.message.sender !== "SYSTEM") {
-              fireBrowserNotification(`Kleenchat · ${d.message.sender}`, d.message.text || "New attachment.", `msg-${roomId}`);
-            }
-          } catch {}
-        };
-      };
-      setInterval(hookSocket, 1000);
-    })();
+      const form = new FormData();
+      form.append("file", file);
+      form.append("sender", myAlias || "Guest");
+      const res = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/upload`, { method: "POST", body: form });
+      mediaInput.value = "";
+      if (!res.ok) { alert("Upload failed."); return; }
+      const uploaded = await res.json();
+      const safeName = escapeHtml(file.name);
+      const extraHtml = file.type.startsWith("video/")
+        ? `<video controls preload="metadata" src="${uploaded.url}" style="max-width:380px;border-radius:4px;"></video><div class="media-caption">${safeName}</div>`
+        : `<img src="${uploaded.url}" alt="${safeName}" style="max-width:380px;border-radius:4px;" /><div class="media-caption">${safeName}</div>`;
+      wsSend({ type: "message", sender: myAlias || "Guest", text: `[MEDIA] ${file.name}`, extraHtml, flagged: false });
+    });
 
+    try {
+      const savedAlias = sessionStorage.getItem(aliasStorageKey);
+      if (savedAlias) {
+        myAlias = savedAlias;
+        joined = true;
+        const input = document.getElementById("alias");
+        const terms = document.getElementById("agree");
+        if (input) input.value = savedAlias;
+        if (terms) terms.checked = true;
+        show(2);
+      }
+    } catch {}
+
+    loadRoomState();
+    connectSocket();
   </script>
 </body>
 </html>

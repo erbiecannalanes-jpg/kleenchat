@@ -1,18 +1,28 @@
-from pathlib import Path
 import os
+import shutil
 import time
+import uuid
+from pathlib import Path
 from typing import Dict
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+DEFAULT_ROOM_ID = "ROOM-409-KRONOS"
+UPLOAD_ROOT = Path("/tmp/kleenchat_uploads")
+UPLOAD_ROOT.mkdir(parents=True, exist_ok=True)
+MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+
 app = FastAPI(title="MSN Deal Room Live Node")
+app.mount("/uploads", StaticFiles(directory=str(UPLOAD_ROOT)), name="uploads")
 
 ROOMS: Dict[str, dict] = {}
 
 
 def ensure_room(room_id: str) -> dict:
-    clean_id = room_id.strip().upper() or "ROOM-409-KRONOS"
+    clean_id = (room_id or "").strip().upper() or DEFAULT_ROOM_ID
     if clean_id not in ROOMS:
         now_ts = time.strftime("%H:%M")
         ROOMS[clean_id] = {
@@ -38,7 +48,6 @@ def ensure_room(room_id: str) -> dict:
     return ROOMS[clean_id]
 
 
-
 def online_members(room: dict) -> list:
     seen = []
     for ws in room["connections"]:
@@ -50,22 +59,19 @@ def online_members(room: dict) -> list:
 
 async def broadcast(room: dict, event: dict):
     stale = []
-    for ws in room["connections"]:
+    for ws in list(room["connections"]):
         try:
             await ws.send_json(event)
         except Exception:
             stale.append(ws)
     for ws in stale:
-        room["connections"].remove(ws)
+        if ws in room["connections"]:
+            room["connections"].remove(ws)
+        room.get("presence", {}).pop(ws, None)
 
 
 class JoinPayload(BaseModel):
     alias: str
-
-
-class SideChatApprovePayload(BaseModel):
-    approver: str
-    sig: str
 
 
 @app.get("/")
@@ -81,8 +87,6 @@ def health_check():
 @app.get("/api/rooms/{room_id}/state")
 def get_state(room_id: str):
     room = ensure_room(room_id)
-    if "UPLOAD_ROOT" in globals():
-        shutil.rmtree(UPLOAD_ROOT / room["room_id"], ignore_errors=True)
     return {
         "room_id": room["room_id"],
         "admin": room["admin"],
@@ -115,15 +119,52 @@ async def join_room(room_id: str, payload: JoinPayload):
         "flagged": False,
     }
     room["messages"].append(msg)
-    await broadcast(room, {"type": "join", "members": online_members(room), "message": msg, "log": log_entry, "initiator": room.get("initiator"), "admin": room.get("admin")})
+    await broadcast(
+        room,
+        {
+            "type": "join",
+            "members": online_members(room),
+            "message": msg,
+            "log": log_entry,
+            "initiator": room.get("initiator"),
+            "admin": room.get("admin"),
+        },
+    )
     return {"ok": True, "members": room["members"]}
 
 
+@app.post("/api/rooms/{room_id}/upload")
+async def upload_room_media(
+    room_id: str,
+    file: UploadFile = File(...),
+    sender: str = Form("Guest"),
+):
+    room = ensure_room(room_id)
+    ctype = file.content_type or ""
+    if not (ctype.startswith("image/") or ctype.startswith("video/")):
+        raise HTTPException(status_code=400, detail="Only image and video files are allowed.")
+
+    data = await file.read()
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="File exceeds 50 MB limit.")
+
+    ext = Path(file.filename or "").suffix.lower()[:10]
+    room_dir = UPLOAD_ROOT / room["room_id"]
+    room_dir.mkdir(parents=True, exist_ok=True)
+    stored = f"{uuid.uuid4().hex}{ext}"
+    (room_dir / stored).write_bytes(data)
+
+    ts = time.strftime("%H:%M")
+    safe_sender = (sender or "Guest").strip() or "Guest"
+    room["audit_log"].append(f"{ts} {safe_sender} UPLOADED {file.filename or stored}")
+    return {"url": f"/uploads/{room['room_id']}/{stored}"}
 
 
 @app.post("/api/rooms/{room_id}/wipe")
 async def wipe_room(room_id: str):
     room = ensure_room(room_id)
+    shutil.rmtree(UPLOAD_ROOT / room["room_id"], ignore_errors=True)
+
     ts = time.strftime("%H:%M")
     room["members"] = []
     room["initiator"] = None
@@ -178,7 +219,15 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
                     room.setdefault("presence", {})[websocket] = alias
                     if alias not in room["members"]:
                         room["members"].append(alias)
-                    await broadcast(room, {"type": "roster", "members": online_members(room), "initiator": room.get("initiator"), "admin": room.get("admin")})
+                    await broadcast(
+                        room,
+                        {
+                            "type": "roster",
+                            "members": online_members(room),
+                            "initiator": room.get("initiator"),
+                            "admin": room.get("admin"),
+                        },
+                    )
                 continue
 
             if kind == "message":
@@ -223,30 +272,3 @@ if __name__ == "__main__":
 
     port = int(os.environ.get("PORT", 8000))
     uvicorn.run("server:app", host="0.0.0.0", port=port)
-
-
-from fastapi import File, Form, HTTPException, UploadFile
-from fastapi.staticfiles import StaticFiles
-import shutil, uuid
-
-UPLOAD_ROOT = Path("/tmp/kleenchat_uploads")
-UPLOAD_ROOT.mkdir(parents=True, exist_ok=True)
-app.mount("/uploads", StaticFiles(directory=str(UPLOAD_ROOT)), name="uploads")
-
-@app.post("/api/rooms/{room_id}/upload")
-async def upload_room_media(room_id: str, file: UploadFile = File(...), sender: str = Form("Guest")):
-    room = ensure_room(room_id)
-    ctype = file.content_type or ""
-    if not (ctype.startswith("image/") or ctype.startswith("video/")):
-        raise HTTPException(status_code=400, detail="Only image and video files are allowed.")
-    data = await file.read()
-    if len(data) > 50 * 1024 * 1024:
-        raise HTTPException(status_code=413, detail="File exceeds 50 MB limit.")
-    ext = Path(file.filename or "").suffix.lower()[:10]
-    room_dir = UPLOAD_ROOT / room["room_id"]
-    room_dir.mkdir(parents=True, exist_ok=True)
-    stored = f"{uuid.uuid4().hex}{ext}"
-    (room_dir / stored).write_bytes(data)
-    ts = time.strftime("%H:%M")
-    room["audit_log"].append(f"{ts} {sender} UPLOADED {file.filename or stored}")
-    return {"url": f"/uploads/{room['room_id']}/{stored}"}
