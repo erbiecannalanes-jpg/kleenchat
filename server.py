@@ -220,3 +220,30 @@ if __name__ == "__main__":
 
     port = int(os.environ.get("PORT", 8000))
     uvicorn.run("server:app", host="0.0.0.0", port=port)
+
+
+from fastapi import File, Form, HTTPException, UploadFile
+from fastapi.staticfiles import StaticFiles
+import shutil, uuid
+
+UPLOAD_ROOT = Path("/tmp/kleenchat_uploads")
+UPLOAD_ROOT.mkdir(parents=True, exist_ok=True)
+app.mount("/uploads", StaticFiles(directory=str(UPLOAD_ROOT)), name="uploads")
+
+@app.post("/api/rooms/{room_id}/upload")
+async def upload_room_media(room_id: str, file: UploadFile = File(...), sender: str = Form("Guest")):
+    room = ensure_room(room_id)
+    ctype = file.content_type or ""
+    if not (ctype.startswith("image/") or ctype.startswith("video/")):
+        raise HTTPException(status_code=400, detail="Only image and video files are allowed.")
+    data = await file.read()
+    if len(data) > 50 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="File exceeds 50 MB limit.")
+    ext = Path(file.filename or "").suffix.lower()[:10]
+    room_dir = UPLOAD_ROOT / room["room_id"]
+    room_dir.mkdir(parents=True, exist_ok=True)
+    stored = f"{uuid.uuid4().hex}{ext}"
+    (room_dir / stored).write_bytes(data)
+    ts = time.strftime("%H:%M")
+    room["audit_log"].append(f"{ts} {sender} UPLOADED {file.filename or stored}")
+    return {"url": f"/uploads/{room['room_id']}/{stored}"}
