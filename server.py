@@ -20,6 +20,32 @@ app.mount("/uploads", StaticFiles(directory=str(UPLOAD_ROOT)), name="uploads")
 
 ROOMS: Dict[str, dict] = {}
 
+PUSH_SUBS_FILE = Path("/tmp/kleenchat_push_subs.json")
+
+
+def _load_persisted_push_subs() -> dict:
+    try:
+        if PUSH_SUBS_FILE.exists():
+            data = json.loads(PUSH_SUBS_FILE.read_text())
+            if isinstance(data, dict):
+                return data
+    except Exception:
+        pass
+    return {}
+
+
+def _save_persisted_push_subs(rooms_map: Dict[str, dict]):
+    try:
+        out = {}
+        for rid, r in rooms_map.items():
+            subs = r.get("push_subs") or {}
+            if subs:
+                out[rid] = subs
+        PUSH_SUBS_FILE.write_text(json.dumps(out))
+    except Exception:
+        pass
+
+
 
 def ensure_room(room_id: str) -> dict:
     clean_id = (room_id or "").strip().upper() or DEFAULT_ROOM_ID
@@ -44,6 +70,8 @@ def ensure_room(room_id: str) -> dict:
             "audit_log": [f"{now_ts} {clean_id} INITIALIZED"],
             "connections": [],
             "presence": {},
+            "devices": {},
+            "push_subs": _load_persisted_push_subs().get(clean_id, {}),
         }
     return ROOMS[clean_id]
 
@@ -72,6 +100,9 @@ async def broadcast(room: dict, event: dict):
 
 class JoinPayload(BaseModel):
     alias: str
+    device_id: str | None = None
+    org_tag: str | None = None
+    reentry_code: str | None = None
 
 
 @app.get("/")
@@ -113,21 +144,63 @@ def get_state(room_id: str):
 @app.post("/api/rooms/{room_id}/join")
 async def join_room(room_id: str, payload: JoinPayload):
     room = ensure_room(room_id)
-    alias = payload.alias.strip() or "Guest"
+    raw_alias = (payload.alias or "").strip() or "Guest"
+    org_tag = re.sub(r"[^A-Za-z0-9_-]", "", (payload.org_tag or "").strip().upper())[:10]
+    display_alias = f"{org_tag}-{raw_alias}" if org_tag and not raw_alias.upper().startswith(org_tag + "-") else raw_alias
+    device_id = (payload.device_id or "").strip() or f"dev-{uuid.uuid4().hex[:12]}"
+    reentry_code = (payload.reentry_code or "").strip().upper()
+
+    devices = room.setdefault("devices", {})
+    existing_dev = devices.get(device_id)
+    prev_alias = existing_dev.get("alias") if existing_dev else None
+    issued_code = existing_dev.get("code") if existing_dev else uuid.uuid4().hex[:6].upper()
+
+    code_matched = any(
+        d.get("code") == reentry_code for d in devices.values()
+    ) if reentry_code else False
+
+    prefix_collision = False
+    if not existing_dev and not code_matched and org_tag:
+        prefix_collision = any(
+            d.get("org_tag") == org_tag and d.get("device_id") != device_id
+            for d in devices.values()
+        )
+
+    devices[device_id] = {
+        "device_id": device_id,
+        "alias": display_alias,
+        "org_tag": org_tag,
+        "code": issued_code,
+        "last_seen": int(time.time()),
+    }
+
     if not room.get("initiator"):
-        room["initiator"] = alias
-        room["admin"] = alias
-    if alias not in room["members"]:
-        room["members"].append(alias)
+        room["initiator"] = display_alias
+        room["admin"] = display_alias
+    if display_alias not in room["members"]:
+        room["members"].append(display_alias)
+
     ts = time.strftime("%H:%M")
-    log_entry = f"{ts} {alias} SIGNED IN"
+    if prev_alias and prev_alias != display_alias:
+        log_entry = f"{ts} RECONNECTED {prev_alias} -> {display_alias} [{device_id[:6]}]"
+        sys_text = f"{display_alias} reconnected (previously {prev_alias})."
+    elif code_matched:
+        log_entry = f"{ts} VERIFIED RE-ENTRY {display_alias} [{reentry_code}]"
+        sys_text = f"{display_alias} re-entered with verified code."
+    elif prefix_collision:
+        log_entry = f"{ts} [UNVERIFIED RE-ENTRY] {display_alias} shares tag {org_tag}"
+        sys_text = f"{display_alias} joined (tag {org_tag} already active — admin check advised)."
+    else:
+        log_entry = f"{ts} {display_alias} SIGNED IN"
+        sys_text = f"{display_alias} signed into the room."
+
     room["audit_log"].append(log_entry)
     msg = {
         "sender": "SYSTEM",
         "ts": ts,
-        "text": f"{alias} signed into the room.",
+        "text": sys_text,
         "extraHtml": None,
-        "flagged": False,
+        "flagged": prefix_collision,
     }
     room["messages"].append(msg)
     await broadcast(
@@ -141,7 +214,14 @@ async def join_room(room_id: str, payload: JoinPayload):
             "admin": room.get("admin"),
         },
     )
-    return {"ok": True, "members": room["members"]}
+    return {
+        "ok": True,
+        "members": room["members"],
+        "alias": display_alias,
+        "device_id": device_id,
+        "reentry_code": issued_code,
+        "unverified_reentry": prefix_collision,
+    }
 
 
 @app.post("/api/rooms/{room_id}/upload")
@@ -189,6 +269,9 @@ async def wipe_room(room_id: str):
             "flagged": False,
         }
     ]
+    room["push_subs"] = {}
+    room["devices"] = {}
+    _save_persisted_push_subs(ROOMS)
     room["audit_log"].append(f"{ts} ROOM WIPED")
     await broadcast(
         room,
@@ -227,7 +310,9 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
                     if not room.get("initiator"):
                         room["initiator"] = alias
                         room["admin"] = alias
+                    dev_id = str(data.get("device_id", "")).strip() or f"ws-{id(websocket)}"
                     room.setdefault("presence", {})[websocket] = alias
+                    room.setdefault("presence_meta", {})[websocket] = {"alias": alias, "device_id": dev_id}
                     if alias not in room["members"]:
                         room["members"].append(alias)
                     await broadcast(
@@ -259,7 +344,8 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
                     room["audit_log"].append(data["logEntry"])
                     new_logs.append(data["logEntry"])
                 await broadcast(room, {"type": "message", "message": msg, "logs": new_logs})
-                send_push_to_room(room, msg["sender"], f"Kleenchat · {room['room_id']}", f"{msg['sender']}: {msg['text'] or 'New attachment'}", f"msg-{room['room_id']}")
+                sender_dev = (room.get("presence_meta", {}).get(websocket) or {}).get("device_id")
+                send_push_to_room(room, msg["sender"], f"Kleenchat · {room['room_id']}", f"{msg['sender']}: {msg['text'] or 'New attachment'}", f"msg-{room['room_id']}", sender_device_id=sender_dev)
 
             elif kind == "nudge":
                 sender = data.get("sender", "Guest")
@@ -272,7 +358,8 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
                 }
                 room["messages"].append(msg)
                 await broadcast(room, {"type": "nudge", "sender": sender, "message": msg})
-                send_push_to_room(room, sender, f"Kleenchat · {room['room_id']}", f"{sender} nudged the room.", f"nudge-{room['room_id']}")
+                sender_dev = (room.get("presence_meta", {}).get(websocket) or {}).get("device_id")
+                send_push_to_room(room, sender, f"Kleenchat · {room['room_id']}", f"{sender} nudged the room.", f"nudge-{room['room_id']}", sender_device_id=sender_dev)
     except WebSocketDisconnect:
         if websocket in room["connections"]:
             room["connections"].remove(websocket)
@@ -289,14 +376,22 @@ VAPID_PRIVATE_KEY = os.environ.get("VAPID_PRIVATE_KEY", "").strip()
 VAPID_SUBJECT = os.environ.get("VAPID_SUBJECT", "mailto:admin@kleenchat.local").strip()
 
 
-def send_push_to_room(room: dict, sender: str, title: str, body: str, tag: str):
+def send_push_to_room(room: dict, sender: str, title: str, body: str, tag: str, sender_device_id: str | None = None):
     if not (VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY):
         return
     subs = room.get("push_subs", {})
     payload = json.dumps({"title": title, "body": body, "tag": tag})
     dead = []
-    for alias, sub in list(subs.items()):
-        if alias == sender:
+    changed = False
+    for endpoint, rec in list(subs.items()):
+        if not isinstance(rec, dict):
+            continue
+        sub = rec.get("subscription")
+        if not sub:
+            continue
+        if sender_device_id and rec.get("device_id") == sender_device_id:
+            continue
+        if not sender_device_id and rec.get("alias") == sender:
             continue
         try:
             webpush(
@@ -307,11 +402,14 @@ def send_push_to_room(room: dict, sender: str, title: str, body: str, tag: str):
             )
         except WebPushException as exc:
             if exc.response is not None and exc.response.status_code in (404, 410):
-                dead.append(alias)
+                dead.append(endpoint)
         except Exception:
             pass
-    for alias in dead:
-        subs.pop(alias, None)
+    for endpoint in dead:
+        subs.pop(endpoint, None)
+        changed = True
+    if changed:
+        _save_persisted_push_subs(ROOMS)
 
 
 @app.get("/api/push/public-key")
@@ -323,10 +421,19 @@ def get_vapid_public_key():
 async def subscribe_push(room_id: str, payload: dict):
     room = ensure_room(room_id)
     alias = str(payload.get("alias", "Guest")).strip() or "Guest"
+    device_id = str(payload.get("device_id", "")).strip()
+    org_tag = str(payload.get("org_tag", "")).strip().upper()
     sub = payload.get("subscription")
-    if not sub:
-        raise HTTPException(status_code=400, detail="Missing push subscription")
-    room.setdefault("push_subs", {})[alias] = sub
+    if not isinstance(sub, dict) or not sub.get("endpoint"):
+        raise HTTPException(status_code=400, detail="Missing push subscription endpoint")
+    endpoint = sub["endpoint"]
+    room.setdefault("push_subs", {})[endpoint] = {
+        "alias": alias,
+        "device_id": device_id,
+        "org_tag": org_tag,
+        "subscription": sub,
+    }
+    _save_persisted_push_subs(ROOMS)
     return {"ok": True}
 
 
