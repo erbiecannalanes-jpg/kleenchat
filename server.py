@@ -259,6 +259,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
                     room["audit_log"].append(data["logEntry"])
                     new_logs.append(data["logEntry"])
                 await broadcast(room, {"type": "message", "message": msg, "logs": new_logs})
+                send_push_to_room(room, msg["sender"], f"Kleenchat · {room['room_id']}", f"{msg['sender']}: {msg['text'] or 'New attachment'}", f"msg-{room['room_id']}")
 
             elif kind == "nudge":
                 sender = data.get("sender", "Guest")
@@ -271,11 +272,62 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
                 }
                 room["messages"].append(msg)
                 await broadcast(room, {"type": "nudge", "sender": sender, "message": msg})
+                send_push_to_room(room, sender, f"Kleenchat · {room['room_id']}", f"{sender} nudged the room.", f"nudge-{room['room_id']}")
     except WebSocketDisconnect:
         if websocket in room["connections"]:
             room["connections"].remove(websocket)
         room.get("presence", {}).pop(websocket, None)
         await broadcast(room, {"type": "roster", "members": online_members(room)})
+
+
+
+import json
+from pywebpush import webpush, WebPushException
+
+VAPID_PUBLIC_KEY = os.environ.get("VAPID_PUBLIC_KEY", "").strip()
+VAPID_PRIVATE_KEY = os.environ.get("VAPID_PRIVATE_KEY", "").strip()
+VAPID_SUBJECT = os.environ.get("VAPID_SUBJECT", "mailto:admin@kleenchat.local").strip()
+
+
+def send_push_to_room(room: dict, sender: str, title: str, body: str, tag: str):
+    if not (VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY):
+        return
+    subs = room.get("push_subs", {})
+    payload = json.dumps({"title": title, "body": body, "tag": tag})
+    dead = []
+    for alias, sub in list(subs.items()):
+        if alias == sender:
+            continue
+        try:
+            webpush(
+                subscription_info=sub,
+                data=payload,
+                vapid_private_key=VAPID_PRIVATE_KEY,
+                vapid_claims={"sub": VAPID_SUBJECT},
+            )
+        except WebPushException as exc:
+            if exc.response is not None and exc.response.status_code in (404, 410):
+                dead.append(alias)
+        except Exception:
+            pass
+    for alias in dead:
+        subs.pop(alias, None)
+
+
+@app.get("/api/push/public-key")
+def get_vapid_public_key():
+    return {"publicKey": VAPID_PUBLIC_KEY}
+
+
+@app.post("/api/rooms/{room_id}/push-subscribe")
+async def subscribe_push(room_id: str, payload: dict):
+    room = ensure_room(room_id)
+    alias = str(payload.get("alias", "Guest")).strip() or "Guest"
+    sub = payload.get("subscription")
+    if not sub:
+        raise HTTPException(status_code=400, detail="Missing push subscription")
+    room.setdefault("push_subs", {})[alias] = sub
+    return {"ok": True}
 
 
 if __name__ == "__main__":
