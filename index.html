@@ -325,6 +325,8 @@
       pointer-events: none;
     }
     #decoy-overlay {
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
       position: fixed;
       inset: 0;
       z-index: 99999;
@@ -372,6 +374,10 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     }
     .postcard-stamp {
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      position: relative;
+      overflow: hidden;
       display: inline-block;
       border: 2px dashed #4a789c;
       padding: 8px 10px;
@@ -437,7 +443,7 @@
           Quiet horizon out here today&mdash;blue ice as far as you can see, crisp wind off the shelf, and endless daylight bouncing off the water. Wish you were seeing this view in person.
         </div>
         <div class="postcard-stamp-col">
-          <div id="decoy-stamp" class="postcard-stamp" title="Polar Post">
+          <div id="decoy-stamp" class="postcard-stamp" title="Hold to stamp">
             <strong>POLAR POST</strong><br/>
             77&deg;51&prime;S // 166&deg;40&prime;E<br/>
             AIR MAIL
@@ -1073,31 +1079,66 @@
 
     loadRoomState();
     connectSocket();
-  
     (function initDecoyGate() {
       const overlay = document.getElementById("decoy-overlay");
       const stamp = document.getElementById("decoy-stamp");
       if (!overlay) return;
+
       const params = new URLSearchParams(window.location.search);
-      const unlocked = params.get("k") === "409" || sessionStorage.getItem("kc_unlocked") === "1";
-      if (!unlocked) {
+      const paramUnlock = params.get("k") === "409";
+      const savedUnlock = (() => {
+        try { return localStorage.getItem("kc_unlocked") === "1" || sessionStorage.getItem("kc_unlocked") === "1"; }
+        catch { return false; }
+      })();
+
+      if (paramUnlock) {
+        try { localStorage.setItem("kc_unlocked", "1"); sessionStorage.setItem("kc_unlocked", "1"); } catch {}
+      }
+
+      if (!(paramUnlock || savedUnlock)) {
         overlay.style.display = "flex";
+      } else {
+        overlay.style.display = "none";
       }
-      let taps = 0;
-      let tapTimer = null;
-      if (stamp) {
-        stamp.addEventListener("click", () => {
-          taps += 1;
-          clearTimeout(tapTimer);
-          if (taps >= 3) {
-            sessionStorage.setItem("kc_unlocked", "1");
-            overlay.style.display = "none";
-            taps = 0;
-            return;
-          }
-          tapTimer = setTimeout(() => { taps = 0; }, 900);
-        });
-      }
+
+      // Block double-tap zoom inside the decoy overlay
+      let lastTouchEnd = 0;
+      overlay.addEventListener("touchend", (e) => {
+        const now = Date.now();
+        if (now - lastTouchEnd <= 350) {
+          e.preventDefault();
+        }
+        lastTouchEnd = now;
+      }, { passive: false });
+
+      if (!stamp) return;
+
+      let holdTimer = null;
+      const unlock = () => {
+        clearTimeout(holdTimer);
+        holdTimer = null;
+        stamp.style.background = "";
+        try { localStorage.setItem("kc_unlocked", "1"); sessionStorage.setItem("kc_unlocked", "1"); } catch {}
+        overlay.style.display = "none";
+      };
+
+      const startHold = (e) => {
+        if (e.cancelable) e.preventDefault();
+        clearTimeout(holdTimer);
+        stamp.style.background = "rgba(74, 120, 156, 0.14)";
+        holdTimer = setTimeout(unlock, 1100);
+      };
+
+      const cancelHold = () => {
+        clearTimeout(holdTimer);
+        holdTimer = null;
+        stamp.style.background = "";
+      };
+
+      stamp.addEventListener("pointerdown", startHold);
+      stamp.addEventListener("pointerup", cancelHold);
+      stamp.addEventListener("pointercancel", cancelHold);
+      stamp.addEventListener("pointerleave", cancelHold);
     })();
 
   </script>
