@@ -1,12 +1,11 @@
+import secrets
 import hmac
 import os
 import time
 from collections import defaultdict
 from fastapi import Header, HTTPException, Request
 
-import os
 import shutil
-import time
 import uuid
 from pathlib import Path
 from typing import Dict
@@ -410,6 +409,27 @@ def get_vapid_public_key():
     return {"publicKey": VAPID_PUBLIC_KEY}
 
 
+
+ADMIN_ROOM_KEY = os.getenv("KLEENCHAT_ADMIN_KEY", "")
+_NEW_ROOM_HITS: dict[str, list[float]] = defaultdict(list)
+NEW_ROOM_WINDOW_SEC = 60.0
+NEW_ROOM_MAX_PER_WINDOW = 15
+
+
+def _enforce_new_room_guard(request: Request, x_admin_key: str | None) -> None:
+    if not ADMIN_ROOM_KEY:
+        raise HTTPException(status_code=503, detail="Room minting disabled")
+    if not x_admin_key or not hmac.compare_digest(x_admin_key, ADMIN_ROOM_KEY):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+    client_ip = request.client.host if request.client else "unknown"
+    now = time.monotonic()
+    hits = [t for t in _NEW_ROOM_HITS[client_ip] if now - t < NEW_ROOM_WINDOW_SEC]
+    if len(hits) >= NEW_ROOM_MAX_PER_WINDOW:
+        raise HTTPException(status_code=429, detail="Rate limit exceeded")
+    hits.append(now)
+    _NEW_ROOM_HITS[client_ip] = hits
+
 @app.post("/api/rooms/{room_id}/push-subscribe")
 async def subscribe_push(room_id: str, payload: dict):
     room = ensure_room(room_id)
@@ -435,3 +455,17 @@ if __name__ == "__main__":
 
     port = int(os.environ.get("PORT", 8000))
     uvicorn.run("server:app", host="0.0.0.0", port=port)
+
+
+@app.post("/api/new-room")
+async def create_new_room(
+    request: Request,
+    x_admin_key: str | None = Header(default=None),
+):
+    _enforce_new_room_guard(request, x_admin_key)
+    room_id = f"RM-{secrets.token_hex(3).upper()}"
+    room = ensure_room(room_id)
+    return {
+        "room_id": room["room_id"],
+        "url": f"/?room={room['room_id']}",
+    }
