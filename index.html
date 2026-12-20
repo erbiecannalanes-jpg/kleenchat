@@ -316,6 +316,85 @@
       font-size: 11px;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     }
+  
+    img.chat-media, .msg img, .bubble img {
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-user-drag: none;
+      pointer-events: none;
+    }
+    #decoy-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 99999;
+      background: linear-gradient(180deg, #dbe9f4 0%, #f3f7fa 55%, #e2edf5 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      font-family: Georgia, "Times New Roman", serif;
+      color: #1e3547;
+    }
+    .postcard {
+      width: 100%;
+      max-width: 680px;
+      background: #fffdfb;
+      border: 1px solid #c9d8e4;
+      box-shadow: 0 18px 45px rgba(25, 53, 76, 0.14);
+      padding: 18px;
+      border-radius: 4px;
+    }
+    .postcard-art {
+      width: 100%;
+      border-radius: 2px;
+      overflow: hidden;
+      border: 1px solid #d7e3ec;
+      margin-bottom: 16px;
+    }
+    .postcard-body {
+      display: flex;
+      gap: 20px;
+      align-items: flex-start;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    .postcard-note {
+      flex: 1 1 280px;
+      font-size: 15px;
+      line-height: 1.6;
+      color: #2c465a;
+    }
+    .postcard-stamp-col {
+      flex: 0 0 190px;
+      border-left: 1px dashed #c7d5e0;
+      padding-left: 16px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    .postcard-stamp {
+      display: inline-block;
+      border: 2px dashed #4a789c;
+      padding: 8px 10px;
+      font-size: 10px;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: #2f5c80;
+      text-align: center;
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+      margin-bottom: 10px;
+    }
+    .postcard-addr {
+      font-size: 12px;
+      color: #6b8192;
+      line-height: 1.7;
+    }
+    .postcard-addr div {
+      border-bottom: 1px solid #e6edf2;
+      padding: 2px 0;
+    }
+
   </style>
   <link rel="manifest" href="/manifest.json" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -323,6 +402,56 @@
   <meta name="theme-color" content="#1d4377" />
 </head>
 <body>
+
+  <div id="decoy-overlay" style="display:none;">
+    <div class="postcard">
+      <div class="postcard-art">
+        <svg viewBox="0 0 640 240" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Antarctica glaciers postcard">
+          <defs>
+            <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#8ab6d6"/>
+              <stop offset="55%" stop-color="#cbe2f0"/>
+              <stop offset="100%" stop-color="#eef5f9"/>
+            </linearGradient>
+            <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#2c5d80"/>
+              <stop offset="100%" stop-color="#17374e"/>
+            </linearGradient>
+          </defs>
+          <rect width="640" height="175" fill="url(#sky)"/>
+          <circle cx="520" cy="54" r="24" fill="#fffdf5" opacity="0.9"/>
+          <polygon points="0,175 95,88 185,155 265,72 355,148 445,92 545,150 640,108 640,175" fill="#e8f2f8"/>
+          <polygon points="95,88 140,122 95,175 0,175" fill="#d3e5f1" opacity="0.7"/>
+          <polygon points="265,72 315,114 265,175 185,155" fill="#c7dceb" opacity="0.75"/>
+          <polygon points="445,92 495,128 445,175 355,148" fill="#d3e5f1" opacity="0.65"/>
+          <rect y="175" width="640" height="65" fill="url(#sea)"/>
+          <polygon points="40,185 170,185 190,198 65,198" fill="#eef6fb" opacity="0.88"/>
+          <polygon points="340,194 495,194 520,210 315,210" fill="#eef6fb" opacity="0.85"/>
+          <text x="24" y="38" fill="#17374e" font-family="Georgia, serif" font-size="18" letter-spacing="2" opacity="0.85">GREETINGS FROM ANTARCTICA</text>
+          <text x="24" y="56" fill="#2c5d80" font-family="sans-serif" font-size="10" letter-spacing="1.5">ROSS SEA &middot; SOUTHERN OCEAN &middot; -14&deg;C</text>
+        </svg>
+      </div>
+      <div class="postcard-body">
+        <div class="postcard-note">
+          <div style="font-size:11px; letter-spacing:1.4px; text-transform:uppercase; color:#5a7a92; margin-bottom:6px; font-family:sans-serif;">Field Dispatch</div>
+          Quiet horizon out here today&mdash;blue ice as far as you can see, crisp wind off the shelf, and endless daylight bouncing off the water. Wish you were seeing this view in person.
+        </div>
+        <div class="postcard-stamp-col">
+          <div id="decoy-stamp" class="postcard-stamp" title="Polar Post">
+            <strong>POLAR POST</strong><br/>
+            77&deg;51&prime;S // 166&deg;40&prime;E<br/>
+            AIR MAIL
+          </div>
+          <div class="postcard-addr">
+            <div>Southern Post Bureau</div>
+            <div>McMurdo Sound, AQ</div>
+            <div>South Pole Route</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="shell" id="app-shell">
     <div class="app-banner">
       Opened inside an app? Tap <strong>&bull;&bull;&bull; / Share -&gt; Open in Browser</strong> for your default browser (Safari, Chrome, DuckDuckGo, etc.).
@@ -468,6 +597,8 @@
       );
       if (/\+\d{1,3}[\s().-]*(?:\d[\s().-]*){6,14}\d/.test(withoutUnits)) return true;
       if (/\b(?:wa|whatsapp|tg|telegram)\b[^+\d]{0,12}(\+?\d[\d\s().-]{6,14}\d)/i.test(withoutUnits)) return true;
+      // Country codes with or without '+' (UK 44, AU 61, TH 66, US/CA 1, DE 49, ES 34, NO 47, SE 46, NL 31, FR 33, IE 353, NZ 64, SG 65, CN 86, JP 81, IT 39, CH 41, DK 45, PL 48, PT 351, UAE 971)
+      if (/(?:^|[^\w])(?:\+?(?:44|61|66|49|34|47|46|31|33|353|64|65|86|81|39|41|45|48|351|971|1))[\s().-]*(?:\d[\s().-]*){7,11}\d(?=$|[^\w])/.test(withoutUnits)) return true;
       return /(?:^|[^\w+])(?:\(?\d{2,4}\)?[\s.-]){2,3}\d{3,4}(?=$|[^\w])/.test(withoutUnits);
     }
 
@@ -920,7 +1051,7 @@
       const safeName = escapeHtml(file.name);
       const extraHtml = file.type.startsWith("video/")
         ? `<video controls preload="metadata" src="${uploaded.url}" style="max-width:380px;border-radius:4px;"></video><div class="media-caption">${safeName}</div>`
-        : `<img src="${uploaded.url}" alt="${safeName}" style="max-width:380px;border-radius:4px;" /><div class="media-caption">${safeName}</div>`;
+        : `<img oncontextmenu="return false" draggable="false" src="${uploaded.url}" alt="${safeName}" style="max-width:380px;border-radius:4px;" /><div class="media-caption">${safeName}</div>`;
       wsSend({ type: "message", sender: myAlias || "Guest", text: `[MEDIA] ${file.name}`, extraHtml, flagged: false });
     });
 
@@ -942,6 +1073,33 @@
 
     loadRoomState();
     connectSocket();
+  
+    (function initDecoyGate() {
+      const overlay = document.getElementById("decoy-overlay");
+      const stamp = document.getElementById("decoy-stamp");
+      if (!overlay) return;
+      const params = new URLSearchParams(window.location.search);
+      const unlocked = params.get("k") === "409" || sessionStorage.getItem("kc_unlocked") === "1";
+      if (!unlocked) {
+        overlay.style.display = "flex";
+      }
+      let taps = 0;
+      let tapTimer = null;
+      if (stamp) {
+        stamp.addEventListener("click", () => {
+          taps += 1;
+          clearTimeout(tapTimer);
+          if (taps >= 3) {
+            sessionStorage.setItem("kc_unlocked", "1");
+            overlay.style.display = "none";
+            taps = 0;
+            return;
+          }
+          tapTimer = setTimeout(() => { taps = 0; }, 900);
+        });
+      }
+    })();
+
   </script>
 </body>
 </html>
