@@ -347,17 +347,20 @@
       <div class="gate-body">
         <div class="meta-box">
           <div class="row"><strong>FORMAL INTRODUCTION</strong></div>
-          <div class="row"><span class="muted">ADMIN:</span> <span id="meta-admin">[ADMIN_01]</span></div>
+          <div class="row"><span class="muted">ADMIN:</span> <span id="meta-admin">INITIATOR</span></div>
           <div class="row"><span class="muted">PARTIES:</span> <span id="meta-parties">[PARTY_A] &lt;--&gt; [PARTY_B]</span></div>
-          <div class="row"><span class="muted">TERMS:</span> <span id="meta-terms">No side deals or direct outreach without written release.</span></div>
+          <div class="row"><span class="muted">TERMS:</span> <span id="meta-terms">All talk stays in the room. No jumping off-platform without written release.</span></div>
         </div>
 
         <div class="note">
           <div class="note-title">HOW THIS ROOM PROTECTS YOU</div>
-          <ul>
-            <li><strong>Group-Only Deal Policy:</strong> Everything stays in the shared group thread—there are no side chats, private DMs, or off-room direct channels. Phone numbers, WhatsApp handles, or <code>[FLAGGED FOR ADMIN]</code> tags are flagged for the Admin.</li>
-            <li><strong>Security &amp; Anonymity:</strong> Built for zero app installs and temporary aliases. Messages, photos, videos, and files stay within the room session and purge on wipe.</li>
+          <ul style="margin-bottom:10px;">
+            <li><strong>Group-Only Deal Policy:</strong> Keep everything in the main chat&mdash;no private DMs and no side deals. Our automated filter flags phone numbers, off-platform contact details, and mentions of outside apps (Telegram, Signal, WhatsApp, Snapchat, Messenger, Facebook, etc.) straight to the Admin.</li>
           </ul>
+          <div style="border:1px solid #9cb3cf; background:#eef4fb; padding:8px 10px; font-size:12px; line-height:1.45;">
+            <div style="font-size:11px; font-weight:bold; color:#1d4377; margin-bottom:4px; letter-spacing:0.3px;">SECURITY &amp; ANONYMITY &mdash; BURN-AFTER-WIPE</div>
+            No downloads, no phone numbers, and no personal profiles&mdash;temporary aliases only. You enter inside an <strong>encrypted, ephemeral session</strong>. Think of it like a whiteboard in a locked room: every message, photo, and video lives strictly inside this active session&mdash;nothing is permanently archived, backed up, or tied to your identity. The second <strong>WIPE ROOM</strong> is hit, the server executes a hard purge: all text, media files, and session keys are permanently shredded from memory and disk. <strong>No logs. No recovery. No trail left behind.</strong>
+          </div>
         </div>
 
         <label for="alias"><strong>DISPLAY ALIAS:</strong></label>
@@ -458,12 +461,13 @@
     function detectPhoneFlag(text) {
       const raw = String(text || "");
       if (/\[FLAGGED FOR ADMIN\]/i.test(raw)) return true;
+      if (/\b(?:whatsapp|wa\.me|telegram|t\.me|signal|snapchat|snap|messenger|facebook|fb\.com|instagram|insta|ig|discord|wickr|session|viber|wechat|line\s+app)\b/i.test(raw)) return true;
       const withoutUnits = raw.replace(
         /\b\d+(?:[.,]\d+)?\s*(?:kilos?|kg|kgs|grams?|g|ton(?:ne)?s?|lbs?|oz|units?|pcs|ml|l|x)\b/gi,
         " "
       );
       if (/\+\d{1,3}[\s().-]*(?:\d[\s().-]*){6,14}\d/.test(withoutUnits)) return true;
-      if (/\b(?:wa|whatsapp)\b[^+\d]{0,12}(\+?\d[\d\s().-]{6,14}\d)/i.test(withoutUnits)) return true;
+      if (/\b(?:wa|whatsapp|tg|telegram)\b[^+\d]{0,12}(\+?\d[\d\s().-]{6,14}\d)/i.test(withoutUnits)) return true;
       return /(?:^|[^\w+])(?:\(?\d{2,4}\)?[\s.-]){2,3}\d{3,4}(?=$|[^\w])/.test(withoutUnits);
     }
 
@@ -674,6 +678,12 @@
 
     function updateInitiatorUI(initiator) {
       if (initiator) roomInitiator = initiator;
+      const oldBadge = document.getElementById("room-initiator-badge");
+      if (oldBadge) oldBadge.remove();
+      return;
+    }
+    function _unusedUpdateInitiatorUI(initiator) {
+      if (initiator) roomInitiator = initiator;
       const badge = document.getElementById("room-initiator-badge");
       const label = roomInitiator ? `ADMIN / INITIATOR: ${roomInitiator}` : "ADMIN / INITIATOR: FIRST JOINER";
       if (badge) {
@@ -709,7 +719,7 @@
         const res = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/state`);
         if (!res.ok) return;
         const state = await res.json();
-        if (state.admin) document.getElementById("meta-admin").textContent = state.admin;
+        document.getElementById("meta-admin").textContent = "INITIATOR";
         if (state.parties) document.getElementById("meta-parties").textContent = state.parties;
         if (state.terms) document.getElementById("meta-terms").textContent = state.terms;
         if (state.initiator) updateInitiatorUI(state.initiator);
@@ -843,7 +853,7 @@
       if (!sent) appendMessage({ sender, ts: new Date().toTimeString().slice(0, 5), text, flagged });
 
       statusEl.innerHTML = flagged
-        ? `<span class="alert">Flagged: phone/WhatsApp pattern or [FLAGGED FOR ADMIN] detected.</span>`
+        ? `<span class="alert">Flagged: phone number, off-platform app, or [FLAGGED FOR ADMIN] detected.</span>`
         : "";
       input.value = "";
       input.focus();
