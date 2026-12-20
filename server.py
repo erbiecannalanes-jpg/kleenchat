@@ -53,10 +53,10 @@ def ensure_room(room_id: str) -> dict:
         now_ts = time.strftime("%H:%M")
         ROOMS[clean_id] = {
             "room_id": clean_id,
-            "admin": "ROOM HOST",
+            "admin": "INITIATOR",
             "initiator": None,
             "parties": "OPEN DEAL PARTIES",
-            "terms": "No side deals or direct outreach without written release.",
+            "terms": "All talk stays in the room. No jumping off-platform without written release.",
             "members": [],
             "messages": [
                 {
