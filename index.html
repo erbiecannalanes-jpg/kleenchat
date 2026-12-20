@@ -317,6 +317,10 @@
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     }
   </style>
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Kleenchat" />
+  <meta name="theme-color" content="#1d4377" />
 </head>
 <body>
   <div class="shell" id="app-shell">
@@ -461,34 +465,110 @@
       return /(?:^|[^\w+])(?:\(?\d{2,4}\)?[\s.-]){2,3}\d{3,4}(?=$|[^\w])/.test(withoutUnits);
     }
 
+    let audioCtx = null;
+    let soundAlertsOn = false;
+    const baseTitle = document.title;
+    let titleFlashTimer = null;
+
+    function isIOS() {
+      return /iPhone|iPad|iPod/i.test(navigator.userAgent);
+    }
+
+    function isStandalone() {
+      return window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+    }
+
+    function playAlertChime(isNudge = false) {
+      if (!soundAlertsOn) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = isNudge ? "square" : "sine";
+        osc.frequency.setValueAtTime(isNudge ? 660 : 520, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + (isNudge ? 0.28 : 0.16));
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + (isNudge ? 0.3 : 0.18));
+      } catch {}
+    }
+
+    function flashTitle(label) {
+      if (!document.hidden) return;
+      if (titleFlashTimer) clearInterval(titleFlashTimer);
+      let flip = false;
+      titleFlashTimer = setInterval(() => {
+        if (!document.hidden) {
+          clearInterval(titleFlashTimer);
+          titleFlashTimer = null;
+          document.title = baseTitle;
+          return;
+        }
+        document.title = flip ? `🔔 ${label}` : baseTitle;
+        flip = !flip;
+      }, 900);
+    }
+
     function updateAlertStatus() {
       const el = document.getElementById("notif-status");
       if (!el) return;
-      if (!("Notification" in window)) {
-        el.textContent = "Browser alerts: unsupported";
+      if ("Notification" in window && Notification.permission === "granted") {
+        el.textContent = "Alerts: push + sound ON";
         return;
       }
-      el.textContent = `Browser alerts: ${Notification.permission}`;
+      if ("Notification" in window) {
+        el.textContent = `Browser alerts: ${Notification.permission}${soundAlertsOn ? " (sound ON)" : ""}`;
+        return;
+      }
+      if (isIOS() && !isStandalone()) {
+        el.textContent = "iPhone tip: Share → Add to Home Screen for push alerts (tap ENABLE for sound/vibrate now)";
+      } else {
+        el.textContent = soundAlertsOn ? "Alerts: sound + vibrate ON" : "Alerts: tap ENABLE for sound/vibrate";
+      }
     }
 
     async function requestAlertPermission() {
-      if (!("Notification" in window)) return;
-      if (Notification.permission === "default") {
-        await Notification.requestPermission();
+      soundAlertsOn = true;
+      playAlertChime(false);
+      if (navigator.vibrate) {
+        try { navigator.vibrate([80]); } catch {}
+      }
+      if ("serviceWorker" in navigator) {
+        try { await navigator.serviceWorker.register("/sw.js"); } catch {}
+      }
+      if ("Notification" in window && Notification.permission === "default") {
+        try { await Notification.requestPermission(); } catch {}
       }
       updateAlertStatus();
     }
 
-    function fireBrowserNotification(title, body, tag) {
+    async function fireBrowserNotification(title, body, tag) {
+      const isNudge = String(tag || "").startsWith("nudge");
+      playAlertChime(isNudge);
+      if (navigator.vibrate) {
+        try { navigator.vibrate(isNudge ? [150, 80, 150] : [80]); } catch {}
+      }
+      if (document.hidden) flashTitle(isNudge ? "NUDGE!" : "New message");
+
       if (!("Notification" in window) || Notification.permission !== "granted" || !document.hidden) return;
       try {
+        if ("serviceWorker" in navigator) {
+          const reg = await navigator.serviceWorker.getRegistration();
+          if (reg && reg.showNotification) {
+            await reg.showNotification(title, { body, tag, renotify: true });
+            return;
+          }
+        }
         const n = new Notification(title, { body, tag, renotify: true });
         n.onclick = () => { window.focus(); n.close(); };
       } catch {}
     }
 
     function setRoomBadges() {
-      const display = roomId.replace(/-/g, "#").replace(/^ROOM#/, "ROOM #");
+      const display = roomId.replace("-", " #");
       document.title = `${display} // MSN DEAL ROOM`;
       ["room-badge-1", "room-badge-2"].forEach(id => {
         const el = document.getElementById(id);

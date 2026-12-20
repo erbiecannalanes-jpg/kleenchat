@@ -79,6 +79,17 @@ def serve_ui():
     return FileResponse("index.html")
 
 
+
+@app.get("/manifest.json")
+def serve_manifest():
+    return FileResponse("manifest.json", media_type="application/manifest+json")
+
+
+@app.get("/sw.js")
+def serve_sw():
+    return FileResponse("sw.js", media_type="application/javascript")
+
+
 @app.get("/health")
 def health_check():
     return {"status": "ok"}

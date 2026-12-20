@@ -1,0 +1,8 @@
+{
+  "name": "Kleenchat Deal Room",
+  "short_name": "Kleenchat",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#dce6f2",
+  "theme_color": "#1d4377"
+}
