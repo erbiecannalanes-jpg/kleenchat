@@ -70,7 +70,6 @@ def ensure_room(room_id: str) -> dict:
             "audit_log": [f"{now_ts} {clean_id} INITIALIZED"],
             "connections": [],
             "presence": {},
-            "devices": {},
             "push_subs": _load_persisted_push_subs().get(clean_id, {}),
         }
     return ROOMS[clean_id]
@@ -100,9 +99,6 @@ async def broadcast(room: dict, event: dict):
 
 class JoinPayload(BaseModel):
     alias: str
-    device_id: str | None = None
-    org_tag: str | None = None
-    reentry_code: str | None = None
 
 
 @app.get("/")
@@ -270,7 +266,6 @@ async def wipe_room(room_id: str):
         }
     ]
     room["push_subs"] = {}
-    room["devices"] = {}
     _save_persisted_push_subs(ROOMS)
     room["audit_log"].append(f"{ts} ROOM WIPED")
     await broadcast(
@@ -310,9 +305,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
                     if not room.get("initiator"):
                         room["initiator"] = alias
                         room["admin"] = alias
-                    dev_id = str(data.get("device_id", "")).strip() or f"ws-{id(websocket)}"
                     room.setdefault("presence", {})[websocket] = alias
-                    room.setdefault("presence_meta", {})[websocket] = {"alias": alias, "device_id": dev_id}
                     if alias not in room["members"]:
                         room["members"].append(alias)
                     await broadcast(
@@ -344,8 +337,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
                     room["audit_log"].append(data["logEntry"])
                     new_logs.append(data["logEntry"])
                 await broadcast(room, {"type": "message", "message": msg, "logs": new_logs})
-                sender_dev = (room.get("presence_meta", {}).get(websocket) or {}).get("device_id")
-                send_push_to_room(room, msg["sender"], f"Kleenchat · {room['room_id']}", f"{msg['sender']}: {msg['text'] or 'New attachment'}", f"msg-{room['room_id']}", sender_device_id=sender_dev)
+                send_push_to_room(room, msg["sender"], f"Kleenchat · {room['room_id']}", f"{msg['sender']}: {msg['text'] or 'New attachment'}", f"msg-{room['room_id']}")
 
             elif kind == "nudge":
                 sender = data.get("sender", "Guest")
@@ -358,8 +350,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
                 }
                 room["messages"].append(msg)
                 await broadcast(room, {"type": "nudge", "sender": sender, "message": msg})
-                sender_dev = (room.get("presence_meta", {}).get(websocket) or {}).get("device_id")
-                send_push_to_room(room, sender, f"Kleenchat · {room['room_id']}", f"{sender} nudged the room.", f"nudge-{room['room_id']}", sender_device_id=sender_dev)
+                send_push_to_room(room, sender, f"Kleenchat · {room['room_id']}", f"{sender} nudged the room.", f"nudge-{room['room_id']}")
     except WebSocketDisconnect:
         if websocket in room["connections"]:
             room["connections"].remove(websocket)
@@ -376,7 +367,7 @@ VAPID_PRIVATE_KEY = os.environ.get("VAPID_PRIVATE_KEY", "").strip()
 VAPID_SUBJECT = os.environ.get("VAPID_SUBJECT", "mailto:admin@kleenchat.local").strip()
 
 
-def send_push_to_room(room: dict, sender: str, title: str, body: str, tag: str, sender_device_id: str | None = None):
+def send_push_to_room(room: dict, sender: str, title: str, body: str, tag: str):
     if not (VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY):
         return
     subs = room.get("push_subs", {})
@@ -387,11 +378,7 @@ def send_push_to_room(room: dict, sender: str, title: str, body: str, tag: str, 
         if not isinstance(rec, dict):
             continue
         sub = rec.get("subscription")
-        if not sub:
-            continue
-        if sender_device_id and rec.get("device_id") == sender_device_id:
-            continue
-        if not sender_device_id and rec.get("alias") == sender:
+        if not sub or rec.get("alias") == sender:
             continue
         try:
             webpush(

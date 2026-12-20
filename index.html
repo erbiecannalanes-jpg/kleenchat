@@ -360,19 +360,9 @@
           </ul>
         </div>
 
-        <div id="resume-bar" style="display:none; margin-bottom:10px; padding:7px 10px; border:1px solid #9cb3cf; background:#eef3fa; font-size:12px;">
-          <span id="resume-text"></span>
-          <button type="button" class="secondary" style="margin-left:8px;" onclick="resumeSavedSession()">RESUME SESSION</button>
-        </div>
-
-        <label for="org-tag"><strong>ORG / DESK TAG (OPTIONAL — e.g. COLLIE, SHZ, V7):</strong></label>
-        <input id="org-tag" type="text" value="" placeholder="Short org/desk code..." maxlength="10" style="margin-bottom:8px;" />
-
         <label for="alias"><strong>DISPLAY ALIAS:</strong></label>
         <input id="alias" type="text" value="" placeholder="Choose your display alias..." maxlength="32" />
-
-        <label for="reentry-code" style="margin-top:8px;"><strong>RE-ENTRY CODE (IF DEVICE CHANGED):</strong></label>
-        <input id="reentry-code" type="text" value="" placeholder="6-char room code (optional)" maxlength="8" />
+        <div class="muted" style="font-size:11px; margin-top:4px;">Tip: Pick a short alias you can remember—changing names makes it harder for the room to know it's you if you reopen the app.</div>
 
         <label class="check">
           <input id="agree" type="checkbox" />
@@ -451,45 +441,6 @@
     let joined = false;
     const aliasStorageKey = `kleenchat_alias_${roomId}`;
     let myAlias = "";
-    const resumeStorageKey = `kleenchat_resume_${roomId}`;
-    const deviceStorageKey = "kleenchat_device_id";
-    let myDeviceId = "";
-    let myOrgTag = "";
-    let myReentryCode = "";
-
-    function getOrCreateDeviceId() {
-      try {
-        let id = localStorage.getItem(deviceStorageKey);
-        if (!id) {
-          id = (crypto && crypto.randomUUID) ? crypto.randomUUID() : `dev-${Math.random().toString(36).slice(2, 14)}`;
-          localStorage.setItem(deviceStorageKey, id);
-        }
-        return id;
-      } catch {
-        return `dev-${Math.random().toString(36).slice(2, 14)}`;
-      }
-    }
-
-    function saveResumeRecord(record) {
-      try { localStorage.setItem(resumeStorageKey, JSON.stringify(record)); } catch {}
-    }
-
-    function loadResumeRecord() {
-      try {
-        const raw = localStorage.getItem(resumeStorageKey);
-        return raw ? JSON.parse(raw) : null;
-      } catch { return null; }
-    }
-
-    function resumeSavedSession() {
-      const rec = loadResumeRecord();
-      if (!rec || !rec.alias) return;
-      document.getElementById("alias").value = rec.alias;
-      if (rec.orgTag) document.getElementById("org-tag").value = rec.orgTag;
-      if (rec.reentryCode) document.getElementById("reentry-code").value = rec.reentryCode;
-      document.getElementById("agree").checked = true;
-      joinRoom();
-    }
 
     let roomInitiator = null;
     let currentMembers = [];
@@ -605,7 +556,7 @@
         await fetch(`/api/rooms/${encodeURIComponent(roomId)}/push-subscribe`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ alias: myAlias || "Guest", device_id: myDeviceId || getOrCreateDeviceId(), org_tag: myOrgTag || "", subscription: sub.toJSON() }),
+          body: JSON.stringify({ alias: myAlias || "Guest", subscription: sub.toJSON() }),
         });
       } catch {}
     }
@@ -792,7 +743,7 @@
         heartbeatTimer = setInterval(() => {
           if (ws && ws.readyState === WebSocket.OPEN) wsSend({ type: "ping" });
         }, 3000);
-        if (myAlias) wsSend({ type: "identify", alias: myAlias, device_id: myDeviceId });
+        if (myAlias) wsSend({ type: "identify", alias: myAlias });
         statusEl.innerHTML = `<span class="ok">MSN DEAL ROOM // LIVE MULTI-USER</span>`;
         loadRoomState();
       };
@@ -838,7 +789,7 @@
           myAlias = "";
           roomInitiator = null;
           updateInitiatorUI(null);
-          try { sessionStorage.removeItem(aliasStorageKey); localStorage.removeItem(resumeStorageKey); } catch {}
+          try { sessionStorage.removeItem(aliasStorageKey); } catch {}
           if (Array.isArray(data.members)) renderRoster(data.members);
           document.getElementById("msgs").innerHTML = "";
           if (Array.isArray(data.messages)) data.messages.forEach(m => appendMessage(m));
@@ -862,31 +813,19 @@
       joined = true;
 
       try {
-        myDeviceId = myDeviceId || getOrCreateDeviceId();
-        myOrgTag = (document.getElementById("org-tag")?.value || "").trim().toUpperCase();
-        myReentryCode = (document.getElementById("reentry-code")?.value || "").trim().toUpperCase();
         const res = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/join`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            alias: myAlias,
-            device_id: myDeviceId,
-            org_tag: myOrgTag,
-            reentry_code: myReentryCode
-          })
+          body: JSON.stringify({ alias: myAlias })
         });
         if (res.ok) {
           const out = await res.json();
-          if (out.alias) myAlias = out.alias;
-          if (out.device_id) myDeviceId = out.device_id;
-          if (out.reentry_code) myReentryCode = out.reentry_code;
-          saveResumeRecord({ alias: myAlias, orgTag: myOrgTag, reentryCode: myReentryCode, deviceId: myDeviceId });
           if (Array.isArray(out.members)) renderRoster(out.members);
         }
       } catch {}
 
       if (!currentMembers.includes(myAlias)) renderRoster([...currentMembers, myAlias]);
-      wsSend({ type: "identify", alias: myAlias, device_id: myDeviceId });
+      wsSend({ type: "identify", alias: myAlias });
       show(2);
     }
 
@@ -975,20 +914,8 @@
       wsSend({ type: "message", sender: myAlias || "Guest", text: `[MEDIA] ${file.name}`, extraHtml, flagged: false });
     });
 
-    myDeviceId = getOrCreateDeviceId();
     try {
-      const rec = loadResumeRecord();
-      if (rec && rec.alias) {
-        myOrgTag = rec.orgTag || "";
-        myReentryCode = rec.reentryCode || "";
-        const rb = document.getElementById("resume-bar");
-        const rt = document.getElementById("resume-text");
-        if (rb && rt) {
-          rt.textContent = `Saved session: ${rec.alias}${rec.reentryCode ? ` (Code: ${rec.reentryCode})` : ""}`;
-          rb.style.display = "block";
-        }
-      }
-      const savedAlias = sessionStorage.getItem(aliasStorageKey) || (rec && rec.alias);
+      const savedAlias = sessionStorage.getItem(aliasStorageKey);
       if (savedAlias) {
         myAlias = savedAlias;
         joined = true;
