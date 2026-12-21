@@ -880,25 +880,93 @@
       return false;
     }
 
+    function handleSocketMessage(event) {
+      let data;
+      try { data = JSON.parse(event.data); } catch { return; }
+
+      if (data.type === "join") {
+        if (Array.isArray(data.members)) renderRoster(data.members);
+        if (data.message) appendMessage(data.message);
+        if (data.log) appendAuditLine(data.log);
+        if (data.initiator) updateInitiatorUI(data.initiator);
+      } else if (data.type === "message") {
+        if (data.message) {
+          appendMessage(data.message);
+          if (data.message.sender !== myAlias && data.message.sender !== "SYSTEM") {
+            fireBrowserNotification(`Kleenchat · ${roomId}`, `${data.message.sender}: ${data.message.text || "New attachment."}`, `msg-${roomId}`);
+          }
+        }
+        if (Array.isArray(data.logs)) data.logs.forEach(l => appendAuditLine(l));
+      } else if (data.type === "nudge") {
+        const sender = data.sender || "PEER";
+        triggerNudgeBanner(sender);
+        if (data.message) appendMessage(data.message);
+        appendAuditLine(`NUDGE by ${sender}`);
+        fireBrowserNotification(`Kleenchat · ${roomId}`, `${sender} nudged the room.`, `nudge-${roomId}`);
+      } else if (data.type === "pong") {
+        // Heartbeat acknowledged
+      } else if (data.type === "roster") {
+        if (Array.isArray(data.members)) renderRoster(data.members);
+        if (data.initiator) updateInitiatorUI(data.initiator);
+      } else if (data.type === "wipe") {
+        myAlias = "";
+        roomInitiator = null;
+        updateInitiatorUI(null);
+        try { sessionStorage.removeItem(aliasStorageKey); } catch {}
+        if (Array.isArray(data.members)) renderRoster(data.members);
+        document.getElementById("msgs").innerHTML = "";
+        if (Array.isArray(data.messages)) data.messages.forEach(m => appendMessage(m));
+        if (Array.isArray(data.audit_log)) renderAuditList(data.audit_log);
+      }
+    }
+
+    function startHeartbeat() {
+      if (heartbeatTimer) clearInterval(heartbeatTimer);
+      heartbeatTimer = setInterval(() => {
+        if (window.KleenchatWS || (ws && ws.readyState === WebSocket.OPEN)) {
+          wsSend({ type: "ping" });
+        }
+      }, 3000);
+    }
+
     function connectSocket() {
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
       const url = `${proto}//${location.host}/ws/${encodeURIComponent(roomId)}`;
       const statusEl = document.getElementById("conn-status");
       statusEl.textContent = "MSN DEAL ROOM // CONNECTING...";
 
+      if (window.KleenchatWS && typeof window.KleenchatWS.open === "function") {
+        window.KleenchatWS.open(url, {
+          onMessage: handleSocketMessage,
+          onStatus: (state) => {
+            if (state === "open") {
+              startHeartbeat();
+              if (myAlias) wsSend({ type: "identify", alias: myAlias });
+              statusEl.innerHTML = `<span class="ok">MSN DEAL ROOM // LIVE MULTI-USER</span>`;
+              loadRoomState();
+            } else if (state === "reconnecting") {
+              if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
+              statusEl.innerHTML = `<span class="alert">MSN DEAL ROOM // RECONNECTING...</span>`;
+            } else if (state === "wiped" || state === "closed") {
+              if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
+              statusEl.innerHTML = `<span class="muted">MSN DEAL ROOM // DISCONNECTED</span>`;
+            }
+          },
+        });
+        return;
+      }
+
       ws = new WebSocket(url);
 
       ws.onopen = () => {
-        if (heartbeatTimer) clearInterval(heartbeatTimer);
-        heartbeatTimer = setInterval(() => {
-          if (ws && ws.readyState === WebSocket.OPEN) wsSend({ type: "ping" });
-        }, 3000);
+        startHeartbeat();
         if (myAlias) wsSend({ type: "identify", alias: myAlias });
         statusEl.innerHTML = `<span class="ok">MSN DEAL ROOM // LIVE MULTI-USER</span>`;
         loadRoomState();
       };
 
       ws.onclose = () => {
+        if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
         statusEl.innerHTML = `<span class="alert">MSN DEAL ROOM // RECONNECTING...</span>`;
         setTimeout(connectSocket, 2000);
       };
@@ -907,45 +975,7 @@
         statusEl.innerHTML = `<span class="alert">MSN DEAL ROOM // CONNECTION ERROR</span>`;
       };
 
-      ws.onmessage = event => {
-        let data;
-        try { data = JSON.parse(event.data); } catch { return; }
-
-        if (data.type === "join") {
-          if (Array.isArray(data.members)) renderRoster(data.members);
-          if (data.message) appendMessage(data.message);
-          if (data.log) appendAuditLine(data.log);
-          if (data.initiator) updateInitiatorUI(data.initiator);
-        } else if (data.type === "message") {
-          if (data.message) {
-            appendMessage(data.message);
-            if (data.message.sender !== myAlias && data.message.sender !== "SYSTEM") {
-              fireBrowserNotification(`Kleenchat · ${roomId}`, `${data.message.sender}: ${data.message.text || "New attachment."}`, `msg-${roomId}`);
-            }
-          }
-          if (Array.isArray(data.logs)) data.logs.forEach(l => appendAuditLine(l));
-        } else if (data.type === "nudge") {
-          const sender = data.sender || "PEER";
-          triggerNudgeBanner(sender);
-          if (data.message) appendMessage(data.message);
-          appendAuditLine(`NUDGE by ${sender}`);
-          fireBrowserNotification(`Kleenchat · ${roomId}`, `${sender} nudged the room.`, `nudge-${roomId}`);
-        } else if (data.type === "pong") {
-          // Heartbeat acknowledged
-        } else if (data.type === "roster") {
-          if (Array.isArray(data.members)) renderRoster(data.members);
-          if (data.initiator) updateInitiatorUI(data.initiator);
-        } else if (data.type === "wipe") {
-          myAlias = "";
-          roomInitiator = null;
-          updateInitiatorUI(null);
-          try { sessionStorage.removeItem(aliasStorageKey); } catch {}
-          if (Array.isArray(data.members)) renderRoster(data.members);
-          document.getElementById("msgs").innerHTML = "";
-          if (Array.isArray(data.messages)) data.messages.forEach(m => appendMessage(m));
-          if (Array.isArray(data.audit_log)) renderAuditList(data.audit_log);
-        }
-      };
+      ws.onmessage = handleSocketMessage;
     }
 
     async function joinRoom() {
