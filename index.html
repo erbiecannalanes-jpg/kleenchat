@@ -906,7 +906,12 @@
       } else if (data.type === "pong") {
         // Heartbeat acknowledged
       } else if (data.type === "roster") {
-        if (Array.isArray(data.members)) renderRoster(data.members);
+        if (Array.isArray(data.members)) {
+          renderRoster(data.members);
+          if (joined && myAlias && !data.members.includes(myAlias)) {
+            wsSend({ type: "identify", alias: myAlias });
+          }
+        }
         if (data.initiator) updateInitiatorUI(data.initiator);
       } else if (data.type === "wipe") {
         myAlias = "";
@@ -923,7 +928,11 @@
     function startHeartbeat() {
       if (heartbeatTimer) clearInterval(heartbeatTimer);
       heartbeatTimer = setInterval(() => {
-        if (window.KleenchatWS || (ws && ws.readyState === WebSocket.OPEN)) {
+        const wsOpen = ws && ws.readyState === WebSocket.OPEN;
+        const helperOpen = window.KleenchatWS && typeof window.KleenchatWS.isOpen === "function"
+          ? window.KleenchatWS.isOpen()
+          : false;
+        if (wsOpen || helperOpen) {
           wsSend({ type: "ping" });
         }
       }, 3000);
@@ -1295,6 +1304,9 @@
         ws.close(1000, "wipe");
       }
       onStatusCb?.("wiped");
+    },
+    isOpen() {
+      return Boolean(socket && socket.readyState === WebSocket.OPEN);
     },
     queueSize() {
       purgeExpired();
