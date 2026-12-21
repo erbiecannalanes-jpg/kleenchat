@@ -1,6 +1,7 @@
 import secrets
 import hmac
 import os
+import re
 import time
 from collections import defaultdict
 from fastapi import Header, HTTPException, Request
@@ -104,6 +105,9 @@ async def broadcast(room: dict, event: dict):
 
 class JoinPayload(BaseModel):
     alias: str
+    org_tag: str | None = None
+    device_id: str | None = None
+    reentry_code: str | None = None
 
 
 @app.get("/")
@@ -217,7 +221,7 @@ async def join_room(room_id: str, payload: JoinPayload):
     )
     return {
         "ok": True,
-        "members": room["members"],
+        "members": online_members(room),
         "alias": display_alias,
         "device_id": device_id,
         "reentry_code": issued_code,
@@ -307,6 +311,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
             if kind == "identify":
                 alias = str(data.get("alias", "")).strip()
                 if alias:
+                    room.setdefault("presence", {})[websocket] = alias
                     if not room.get("initiator"):
                         room["initiator"] = alias
                         room["admin"] = alias
