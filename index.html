@@ -870,6 +870,9 @@
     }
 
     function wsSend(payload) {
+      if (window.KleenchatWS && typeof window.KleenchatWS.send === "function") {
+        return window.KleenchatWS.send(payload);
+      }
       if (ws && ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify(payload));
         return true;
@@ -1020,6 +1023,8 @@
     async function wipeRoom() {
       try {
         await fetch(`/api/rooms/${encodeURIComponent(roomId)}/wipe`, { method: "POST" });
+        try { localStorage.removeItem("kc_unlocked"); sessionStorage.removeItem("kc_unlocked"); } catch {}
+        try { window.KleenchatWS?.wipeAndClose?.(); } catch {}
       } catch {
         document.getElementById("msgs").innerHTML = "";
         appendMessage({ sender: "SYSTEM", text: "[WIPED] Local room view cleared." });
@@ -1087,12 +1092,12 @@
       const params = new URLSearchParams(window.location.search);
       const paramUnlock = params.get("k") === "409";
       const savedUnlock = (() => {
-        try { return localStorage.getItem("kc_unlocked") === "1" || sessionStorage.getItem("kc_unlocked") === "1"; }
+        try { return sessionStorage.getItem("kc_unlocked") === "1"; }
         catch { return false; }
       })();
 
       if (paramUnlock) {
-        try { localStorage.setItem("kc_unlocked", "1"); sessionStorage.setItem("kc_unlocked", "1"); } catch {}
+        try { sessionStorage.setItem("kc_unlocked", "1"); } catch {}
       }
 
       if (!(paramUnlock || savedUnlock)) {
@@ -1118,7 +1123,7 @@
         clearTimeout(holdTimer);
         holdTimer = null;
         stamp.style.background = "";
-        try { localStorage.setItem("kc_unlocked", "1"); sessionStorage.setItem("kc_unlocked", "1"); } catch {}
+        try { sessionStorage.setItem("kc_unlocked", "1"); } catch {}
         overlay.style.display = "none";
       };
 
@@ -1142,5 +1147,132 @@
     })();
 
   </script>
+
+<script>
+/* KLEENCHAT_WS_RESILIENCE */
+(() => {
+  const MAX_QUEUE = 20;
+  const TTL_MS = 15000;
+  const MAX_DELAY_MS = 10000;
+
+  let socket = null;
+  let roomUrl = null;
+  let manualClose = false;
+  let attempt = 0;
+  let timer = null;
+  let queue = [];
+  let onMessageCb = null;
+  let onStatusCb = null;
+
+  function purgeExpired() {
+    const now = Date.now();
+    queue = queue.filter((item) => now - item.ts <= TTL_MS);
+  }
+
+  function clearQueue() {
+    queue = [];
+  }
+
+  function scheduleReconnect() {
+    if (manualClose || !roomUrl || timer) return;
+    const delay = Math.min(1000 * (2 ** attempt), MAX_DELAY_MS);
+    attempt += 1;
+    onStatusCb?.("reconnecting");
+    timer = setTimeout(() => {
+      timer = null;
+      connect();
+    }, delay);
+  }
+
+  function flushQueue() {
+    purgeExpired();
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    while (queue.length > 0) {
+      const item = queue.shift();
+      if (Date.now() - item.ts <= TTL_MS) {
+        socket.send(item.payload);
+      }
+    }
+  }
+
+  function connect() {
+    if (!roomUrl) return;
+    manualClose = false;
+    const ws = new WebSocket(roomUrl);
+    socket = ws;
+
+    ws.onopen = () => {
+      attempt = 0;
+      onStatusCb?.("open");
+      flushQueue();
+    };
+
+    ws.onmessage = (ev) => {
+      onMessageCb?.(ev);
+    };
+
+    ws.onclose = () => {
+      if (socket === ws) socket = null;
+      if (!manualClose) {
+        scheduleReconnect();
+      } else {
+        onStatusCb?.("closed");
+      }
+    };
+
+    ws.onerror = () => {
+      // onclose handles backoff
+    };
+  }
+
+  window.KleenchatWS = {
+    open(url, { onMessage, onStatus } = {}) {
+      roomUrl = url;
+      onMessageCb = onMessage || null;
+      onStatusCb = onStatus || null;
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      if (socket && socket.readyState < WebSocket.CLOSING) {
+        manualClose = true;
+        socket.close();
+      }
+      connect();
+    },
+    send(data) {
+      const payload = typeof data === "string" ? data : JSON.stringify(data);
+      purgeExpired();
+      if (socket && socket.readyState === WebSocket.OPEN) {
+        socket.send(payload);
+        return true;
+      }
+      if (queue.length >= MAX_QUEUE) queue.shift();
+      queue.push({ payload, ts: Date.now() });
+      scheduleReconnect();
+      return false;
+    },
+    wipeAndClose() {
+      manualClose = true;
+      clearQueue();
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      if (socket) {
+        const ws = socket;
+        socket = null;
+        ws.close(1000, "wipe");
+      }
+      onStatusCb?.("wiped");
+    },
+    queueSize() {
+      purgeExpired();
+      return queue.length;
+    },
+  };
+})();
+</script>
+
 </body>
 </html>
