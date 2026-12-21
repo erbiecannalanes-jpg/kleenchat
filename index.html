@@ -855,6 +855,8 @@
     }
 
     async function loadRoomState() {
+      if (stateFetchInFlight) return stateFetchInFlight;
+      stateFetchInFlight = (async () => {
       try {
         const res = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/state`);
         if (!res.ok) return;
@@ -878,6 +880,9 @@
         }
         if (Array.isArray(state.audit_log)) renderAuditList(state.audit_log);
       } catch {}
+      finally { stateFetchInFlight = null; }
+      })();
+      return stateFetchInFlight;
     }
 
     function wsSend(payload) {
