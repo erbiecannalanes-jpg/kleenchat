@@ -583,6 +583,9 @@
     let roomInitiator = null;
     let currentMembers = [];
     let auditEntries = [];
+    let lastIdentifyAt = 0;
+    let stateFetchInFlight = null;
+    let visibilityBound = false;
 
     function escapeHtml(str) {
       return String(str ?? "")
@@ -860,7 +863,9 @@
         if (state.parties) document.getElementById("meta-parties").textContent = state.parties;
         if (state.terms) document.getElementById("meta-terms").textContent = state.terms;
         if (state.initiator) updateInitiatorUI(state.initiator);
-        if (Array.isArray(state.members)) renderRoster(state.members);
+        if (Array.isArray(state.members) && (state.members.length > 0 || !joined)) {
+          renderRoster(state.members);
+        }
         if (Array.isArray(state.messages)) {
           document.getElementById("msgs").innerHTML = "";
           state.messages.forEach(m => appendMessage(m));
@@ -950,9 +955,14 @@
           onStatus: (state) => {
             if (state === "open") {
               startHeartbeat();
-              if (myAlias) wsSend({ type: "identify", alias: myAlias });
+              if (myAlias) {
+                lastIdentifyAt = Date.now();
+                wsSend({ type: "identify", alias: myAlias });
+              }
               statusEl.innerHTML = `<span class="ok">MSN DEAL ROOM // LIVE MULTI-USER</span>`;
-              loadRoomState();
+              if (!document.getElementById("msgs")?.children.length) {
+                loadRoomState();
+              }
             } else if (state === "reconnecting") {
               if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
               statusEl.innerHTML = `<span class="alert">MSN DEAL ROOM // RECONNECTING...</span>`;
@@ -1121,7 +1131,15 @@
       navigator.serviceWorker.register("/sw.js").then(() => subscribeWebPush()).catch(() => {});
     }
 
-    loadRoomState();
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && joined && myAlias) {
+        const now = Date.now();
+        if (now - lastIdentifyAt > 1500) {
+          lastIdentifyAt = now;
+          wsSend({ type: "identify", alias: myAlias });
+        }
+      }
+    });
     connectSocket();
     (function initDecoyGate() {
       const overlay = document.getElementById("decoy-overlay");

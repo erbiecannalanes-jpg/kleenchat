@@ -82,9 +82,15 @@ def ensure_room(room_id: str) -> dict:
 
 
 def online_members(room: dict) -> list:
+    presence = room.get("presence", {})
+    active = set(room.get("connections", []))
+    # Prune presence entries for sockets no longer in connections
+    for ws in list(presence.keys()):
+        if ws not in active:
+            presence.pop(ws, None)
     seen = []
-    for ws in room["connections"]:
-        alias = room.get("presence", {}).get(ws)
+    for ws in room.get("connections", []):
+        alias = presence.get(ws)
         if alias and alias not in seen:
             seen.append(alias)
     return seen
@@ -113,6 +119,11 @@ class JoinPayload(BaseModel):
 @app.get("/")
 def serve_ui():
     return FileResponse("index.html")
+
+
+@app.head("/")
+def head_root():
+    return Response(status_code=200)
 
 
 
@@ -263,6 +274,8 @@ async def wipe_room(room_id: str):
 
     ts = time.strftime("%H:%M")
     room["members"] = []
+    room["devices"] = {}
+    room["presence"].clear()
     room["initiator"] = None
     room["admin"] = "ROOM HOST"
     room["messages"] = [
@@ -311,7 +324,11 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
             if kind == "identify":
                 alias = str(data.get("alias", "")).strip()
                 if alias:
-                    room.setdefault("presence", {})[websocket] = alias
+                    presence = room.setdefault("presence", {})
+                    for old_ws, old_alias in list(presence.items()):
+                        if old_alias == alias and old_ws is not websocket:
+                            presence.pop(old_ws, None)
+                    presence[websocket] = alias
                     if not room.get("initiator"):
                         room["initiator"] = alias
                         room["admin"] = alias
