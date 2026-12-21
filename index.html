@@ -864,7 +864,13 @@
         if (state.terms) document.getElementById("meta-terms").textContent = state.terms;
         if (state.initiator) updateInitiatorUI(state.initiator);
         if (Array.isArray(state.members) && (state.members.length > 0 || !joined)) {
-          renderRoster(state.members);
+          const members = (joined && myAlias && !state.members.includes(myAlias))
+            ? [...state.members, myAlias]
+            : state.members;
+          renderRoster(members);
+          if (joined && myAlias && !state.members.includes(myAlias)) {
+            wsSend({ type: "identify", alias: myAlias });
+          }
         }
         if (Array.isArray(state.messages)) {
           document.getElementById("msgs").innerHTML = "";
@@ -912,7 +918,10 @@
         // Heartbeat acknowledged
       } else if (data.type === "roster") {
         if (Array.isArray(data.members)) {
-          renderRoster(data.members);
+          const nextMembers = (joined && myAlias && !data.members.includes(myAlias))
+            ? [...data.members, myAlias]
+            : data.members;
+          renderRoster(nextMembers);
           if (joined && myAlias && !data.members.includes(myAlias)) {
             wsSend({ type: "identify", alias: myAlias });
           }
